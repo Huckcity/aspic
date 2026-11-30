@@ -169,7 +169,7 @@ fn hash_r6(password: &[u8], salt: &[u8], udata: &[u8]) -> [u8; 32] {
 
 impl Decryptor {
     /// Build a decryptor with the empty user password (or empty owner password).
-    pub fn new(enc: &Dict, id0: &[u8]) -> Option<Decryptor> {
+    pub fn new(enc: &Dict, id0: &[u8], password: &[u8]) -> Option<Decryptor> {
         if enc.name("Filter").is_some_and(|f| f != b"Standard") {
             return None;
         }
@@ -181,8 +181,24 @@ impl Decryptor {
         let encrypt_metadata = enc.get("EncryptMetadata").and_then(|o| o.as_bool()).unwrap_or(true);
         let stm = method_for(enc, enc.name("StmF"), v);
         let str_ = method_for(enc, enc.name("StrF"), v);
+        let identity_only = stm == Method::None && str_ == Method::None;
         let key = if r >= 5 {
-            Self::key_r6(enc, &o, &u, r)?
+            match Self::key_r6(enc, &o, &u, r, password) {
+                Some(k) => k,
+                // only attachments are encrypted (AuthEvent EFOpen): the
+                // document itself needs no key
+                None if identity_only => Vec::new(),
+                None => return None,
+            }
+        } else if !password.is_empty() {
+            let len = if v == 1 { 5 } else { (enc.get("Length").and_then(|o| o.as_i64()).unwrap_or(40) / 8).clamp(5, 16) as usize };
+            let k = Self::key_r4(password, &o, p, id0, r, len, encrypt_metadata);
+            if Self::check_user(&k, &u, id0, r) {
+                k
+            } else {
+                let user_pw = Self::user_pw_from_owner(password, &o, r, len);
+                Self::key_r4(&user_pw, &o, p, id0, r, len, encrypt_metadata)
+            }
         } else {
             let len = if v == 1 {
                 5
@@ -270,7 +286,7 @@ impl Decryptor {
         x
     }
 
-    fn key_r6(enc: &Dict, o: &[u8], u: &[u8], r: i64) -> Option<Vec<u8>> {
+    fn key_r6(enc: &Dict, o: &[u8], u: &[u8], r: i64, password: &[u8]) -> Option<Vec<u8>> {
         if u.len() < 48 || o.len() < 48 {
             return None;
         }
@@ -287,15 +303,16 @@ impl Decryptor {
                 hash_r6(pw, salt, ud)
             }
         };
-        // user password ""
-        if h(b"", &u[32..40], b"") == u[..32] {
-            let k = h(b"", &u[40..48], b"");
-            return Some(aes_cbc_decrypt(&k, &[0; 16], &ue[..ue.len().min(32)], false));
-        }
-        // owner password ""
-        if h(b"", &o[32..40], &u[..48]) == o[..32] {
-            let k = h(b"", &o[40..48], &u[..48]);
-            return Some(aes_cbc_decrypt(&k, &[0; 16], &oe[..oe.len().min(32)], false));
+        let pw = &password[..password.len().min(127)];
+        for cand in [pw, b"".as_slice()] {
+            if h(cand, &u[32..40], b"") == u[..32] {
+                let k = h(cand, &u[40..48], b"");
+                return Some(aes_cbc_decrypt(&k, &[0; 16], &ue[..ue.len().min(32)], false));
+            }
+            if h(cand, &o[32..40], &u[..48]) == o[..32] {
+                let k = h(cand, &o[40..48], &u[..48]);
+                return Some(aes_cbc_decrypt(&k, &[0; 16], &oe[..oe.len().min(32)], false));
+            }
         }
         None
     }

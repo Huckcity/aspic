@@ -20,6 +20,8 @@ pub struct Options {
     pub system_fonts: bool,
     /// Producer string appended to the Producer entry.
     pub producer: String,
+    /// Password for encrypted input (user or owner).
+    pub password: String,
 }
 
 impl Default for Options {
@@ -30,6 +32,7 @@ impl Default for Options {
             font_dirs: Vec::new(),
             system_fonts: true,
             producer: format!("Aspic {}", env!("CARGO_PKG_VERSION")),
+            password: String::new(),
         }
     }
 }
@@ -148,7 +151,7 @@ impl Ctx {
 }
 
 pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), ConvertError> {
-    let doc = Document::load(input).map_err(ConvertError::Load)?;
+    let doc = Document::load_with_password(input, &opts.password).map_err(ConvertError::Load)?;
     let mut ctx = Ctx {
         report: Report { was_encrypted: doc.was_encrypted, repaired: doc.repaired, ..Default::default() },
         doc,

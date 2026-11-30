@@ -31,6 +31,10 @@ fn main() -> ExitCode {
                 opts.conformance = args.get(i).and_then(|s| s.chars().next()).unwrap_or('b').to_ascii_uppercase();
             }
             "--report" => report = true,
+            "--password" => {
+                i += 1;
+                opts.password = args.get(i).cloned().unwrap_or_default();
+            }
             "--report-json" => {
                 i += 1;
                 report_json = args.get(i).cloned();

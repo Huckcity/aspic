@@ -390,6 +390,11 @@ impl<'a> Loader<'a> {
 
 impl Document {
     pub fn load(data: &[u8]) -> Result<Document, LoadError> {
+        Self::load_with_password(data, "")
+    }
+
+    /// Load, decrypting with `password` (user or owner) when needed.
+    pub fn load_with_password(data: &[u8], password: &str) -> Result<Document, LoadError> {
         let head = &data[..data.len().min(1024)];
         let base = find(head, b"%PDF-", 0).ok_or(LoadError::NotPdf)?;
         let version = {
@@ -504,15 +509,34 @@ impl Document {
                     .and_then(|o| o.as_string())
                     .unwrap_or(b"")
                     .to_vec();
-                match Decryptor::new(&enc, &id0) {
+                let r = enc.get("R").and_then(|o| o.as_i64()).unwrap_or(2);
+                let pw: Vec<u8> = if r >= 5 {
+                    // SASLprep, the common cases: drop soft hyphens
+                    password
+                        .chars()
+                        .filter(|&c| c != '\u{ad}')
+                        .map(|c| match c {
+                            '\u{aa}' => 'a',
+                            '\u{ba}' => 'o',
+                            c => c,
+                        })
+                        .collect::<String>()
+                        .into_bytes()
+                } else {
+                    password.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+                };
+                match Decryptor::new(&enc, &id0, &pw) {
                     Some(d) => {
                         decryptor = Some(d);
                         was_encrypted = true;
                     }
                     None => {
-                        return Err(LoadError::Encrypted(
+                        return Err(LoadError::Encrypted(format!(
+                            "{} V{} R{}",
                             enc.name("Filter").map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default(),
-                        ));
+                            enc.get("V").and_then(|o| o.as_i64()).unwrap_or(0),
+                            r
+                        )));
                     }
                 }
             }

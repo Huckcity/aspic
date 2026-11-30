@@ -154,3 +154,4 @@ footer a { color: var(--ink-3); }
   .hero, .split, .grid3, .prices { grid-template-columns: 1fr; }
   nav a { margin-left: 14px; }
 }
+.split > *, .hero > * { min-width: 0; }

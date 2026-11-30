@@ -8,16 +8,34 @@ Aspic rewrites a PDF so it meets ISO 19005. It embeds fonts that were never embe
 
 Every converted file was judged by [veraPDF](https://verapdf.org) 1.28, the PDF Association's reference validator. "Unchanged" means the first three pages render the same before and after (poppler at 40 dpi, RGB, under 0.5% of pixels differing by more than 40 levels). Ghostscript ran its documented PDF/A-2 recipe (`-dPDFA=2 -sColorConversionStrategy=RGB` with `PDFA_def.ps`) on the same files and was judged the same way.
 
-{{RESULTS}}
+| Converter | Corpus | Converted | Passes veraPDF | Passes and unchanged | Median s/file |
+|---|---|---|---|---|---|
+| **Aspic** | GovDocs1 (1,039) | 1039 | 1034 (99.5%) | 791 (76.1%) | 0.07 |
+| Ghostscript 10.07 | GovDocs1 (1,039) | 1039 | 932 (89.7%) | 557 (53.6%) | 0.26 |
+| **Aspic** | pdf.js tests (1,108) | 1099 | 1035 (93.4%) | 920 (83.0%) | 0.01 |
+| Ghostscript 10.07 | pdf.js tests (1,108) | 1107 | 996 (89.9%) | 739 (66.7%) | 0.08 |
+
+**Other PDF/A levels (Aspic, veraPDF with the matching profile):**
+
+| Level | GovDocs1 | pdf.js tests |
+|---|---|---|
+| PDF/A-1b | 1033/1039 (99.4%) | 1042/1108 (94.0%) |
+| PDF/A-2b | 1034/1039 (99.5%) | 1035/1108 (93.4%) |
+| PDF/A-2u | 1034/1039 (99.5%) | 1033/1108 (93.2%) |
+| PDF/A-3b | 1033/1039 (99.4%) | 1031/1108 (93.1%) |
+
 
 - **GovDocs1** ([digitalcorpora.org](https://digitalcorpora.org/corpora/file-corpora/files/)): every PDF in zip files 001 to 004, real US government documents from the 1990s and 2000s. Most never embedded their fonts.
 - **pdf.js test suite** ([mozilla/pdf.js](https://github.com/mozilla/pdf.js/tree/master/test/pdfs)): every PDF in the repository, collected because each one broke a PDF reader once: damaged cross-references, fuzzed files, odd fonts, encryption, forms.
 
-{{FIDELITY}}
+**Fidelity.** Of the GovDocs1 files whose fonts were already embedded, all 290 render unchanged; on the pdf.js suite 686 of 706 do (the rest mostly lose transfer functions, which PDF/A forbids, or render differently because the original confused the reference renderer). 749 GovDocs1 files had fonts that were never embedded. No file holds those shapes: the reference renderer improvises its own substitute, and Aspic embeds the same font from the system when it can or a substitute with the document's widths, so those pages can differ in glyph shapes while every line breaks in the same place.
 
 ### What is not clean, and why
 
-{{LIMITS}}
+- **GovDocs1, 5 files:** one Symbol font that veraPDF itself misreads (its original fails the same way); one forbidden action, one DeviceN colorant missing from a Colorants dictionary, one DeviceCMYK case and one .notdef reference that Aspic doesn't yet repair.
+- **pdf.js suite:** 9 files can't be converted: 6 need a password the test suite supplies separately (`--password` converts them), 3 aren't recoverable PDFs. The remaining failures are mostly CJK fonts that were never embedded and have no ToUnicode map (no substitute can be chosen without knowing the characters), DeviceN colour spaces without Colorants dictionaries (needs evaluating tint transforms), JPEG 2000 images with unusual channel layouts, and non-embedded predefined CMaps outside the PDF 1.7 set.
+- **Not produced:** the accessible "a" levels (they need a tagged structure tree), OCR, and PDF/A-4. PDF/A-1 can't hold JPEG 2000 images or transparency: soft masks and blend modes are dropped there, which changes the look of such pages.
+- **Visual changes by design:** transfer functions and halftones are removed (forbidden), interpolation flags cleared, invisible or hidden annotations dropped.
 
 ## Use
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aspic: convert PDF to PDF/A that passes veraPDF</title>
-<meta name="description" content="Convert any PDF to valid PDF/A-1b, 2b, 2u or 3b in your browser. 99% pass veraPDF, the PDF Association's reference validator, against 90% for Ghostscript. Factur-X and ZUGFeRD e-invoices too.">
+<meta name="description" content="Convert any PDF to valid PDF/A-1b, 2b, 2u or 3b in your browser. 99.5% pass veraPDF, the PDF Association's reference validator, against 89.7% for Ghostscript. Factur-X and ZUGFeRD e-invoices too.">
 <link rel="canonical" href="https://aspic.dev/">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -25,9 +25,9 @@
     <h1>Preserve any PDF as <em>valid</em> PDF/A.</h1>
     <p class="lede">Aspic rewrites a PDF so it meets the archival standard: it embeds the fonts, matches every glyph width, fixes colour, metadata, forms and annotations, and leaves the pages looking the way they did. Every claim on this page was checked with veraPDF, the PDF Association's reference validator.</p>
     <div class="proofline">
-      <div><strong id="pl-aspic">99.3%</strong><span>of 1,039 government PDFs pass veraPDF</span></div>
+      <div><strong id="pl-aspic">99.5%</strong><span>of 1,039 government PDFs pass veraPDF</span></div>
       <div><strong id="pl-gs">89.7%</strong><span>Ghostscript, same files, same validator</span></div>
-      <div><strong>0.1 s</strong><span>median time per file</span></div>
+      <div><strong>0.07 s</strong><span>median time per file</span></div>
     </div>
   </div>
 
@@ -60,9 +60,10 @@
   <table class="proof">
     <thead><tr><th>Converter</th><th>Corpus</th><th>Passes veraPDF</th><th>Passes and looks unchanged</th></tr></thead>
     <tbody id="prooftable">
-      <tr class="us"><td><b>Aspic</b></td><td>GovDocs1, 1,039 real government PDFs</td><td class="n">99.3%<div class="bar"><i style="width:99.3%"></i></div></td><td class="n">75.9%<div class="bar"><i style="width:75.9%"></i></div></td></tr>
-      <tr><td>Ghostscript 10.07</td><td>GovDocs1, same files</td><td class="n">89.7%<div class="bar gs"><i style="width:89.7%"></i></div></td><td class="n">53.5%<div class="bar gs"><i style="width:53.5%"></i></div></td></tr>
-      <tr class="us"><td><b>Aspic</b></td><td>pdf.js test suite, 1,108 broken and unusual PDFs</td><td class="n">93.4%<div class="bar"><i style="width:93.4%"></i></div></td><td class="n">82.9%<div class="bar"><i style="width:82.9%"></i></div></td></tr>
+      <tr class="us"><td><b>Aspic</b></td><td>GovDocs1, 1,039 real government PDFs</td><td class="n">99.5%<div class="bar"><i style="width:99.5%"></i></div></td><td class="n">76.1%<div class="bar"><i style="width:76.1%"></i></div></td></tr>
+      <tr><td>Ghostscript 10.07</td><td>GovDocs1, same files</td><td class="n">89.7%<div class="bar gs"><i style="width:89.7%"></i></div></td><td class="n">53.6%<div class="bar gs"><i style="width:53.6%"></i></div></td></tr>
+      <tr class="us"><td><b>Aspic</b></td><td>pdf.js test suite, 1,108 broken and unusual PDFs</td><td class="n">93.4%<div class="bar"><i style="width:93.4%"></i></div></td><td class="n">83.0%<div class="bar"><i style="width:83.0%"></i></div></td></tr>
+      <tr><td>Ghostscript 10.07</td><td>pdf.js test suite, same files</td><td class="n">89.9%<div class="bar gs"><i style="width:89.9%"></i></div></td><td class="n">66.7%<div class="bar gs"><i style="width:66.7%"></i></div></td></tr>
     </tbody>
   </table>
   <p class="note" style="margin-top:12px">Of the government PDFs whose fonts were already embedded, every one renders unchanged. The rest never had their fonts embedded, so no file holds the original shapes: Aspic embeds a metric-matched substitute, and the reference renderer improvises its own, which is where the remaining pixel differences come from. Method and per-file results are in the repository.</p>

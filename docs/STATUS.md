@@ -1,26 +1,29 @@
-# Aspic status
+# Aspic status (30 Nov 2026)
 
-Aspic converts PDFs to PDF/A. veraPDF (the PDF Association's reference validator) is the judge for compliance. Fidelity is checked with poppler renders (RGB, 40 dpi, first 3 pages, % of pixels changed by >40 levels).
+Converts PDFs to PDF/A-1b, 2b, 2u and 3b (with attachments and Factur-X/ZUGFeRD/XRechnung). Judged by veraPDF 1.28 on GovDocs1 (zips 001-004, 1,039 PDFs) and the pdf.js test suite (1,108 PDFs). Full numbers: docs/RESULTS.md; per file: docs/results-per-file.csv.
 
-## Numbers (GovDocs1 sample, 1,039 real-world PDFs, PDF/A-2b)
-
-| tool | veraPDF compliant | compliant and visually unchanged |
+| | GovDocs1 | pdf.js |
 |---|---|---|
-| Aspic (current) | 1032 (99.3%) | 789 (75.9%) |
-| Ghostscript 10.07 `-dPDFA=2` | 932 (89.7%) | 556 (53.5%) (gray judge; rerun pending) |
+| Aspic 2b passes veraPDF | 99.5% | 93.4% |
+| Ghostscript 2b passes | 89.7% | 89.9% |
+| Aspic passes + unchanged | 76.1% | 83.0% |
+| Ghostscript passes + unchanged | 53.6% | 66.7% |
 
-All files whose fonts were already embedded render unchanged (290/290). Every other visual difference comes from fonts that were never embedded: the reference renderer substitutes its own font, and Aspic has to embed one.
+## Surfaces
+- CLI `aspic convert` (batch folders, parallel, report JSON), Rust library, WebAssembly (`site/build.sh`).
+- Site Worker in `site/` (not deployed): product page + browser converter, /buy/{pro,commercial}, /claim, /lost, /api/stripe, /api/licence/revoked. Sandbox purchase, claim, Pro unlock and refund-revoke proven 30 Nov 2026.
+- CI: Linux/macOS/Windows tests + wasm build (green). release.yml builds five platforms on `v*` tags (not yet run).
 
-## Remaining veraPDF failures (7)
-- 002186: veraPDF misreads a CID CFF Symbol font (its original fails the same way)
-- one each: name > 127 bytes, forbidden action, DeviceN colorants, non-UTF-8 font name, DeviceCMYK case, notdef
+## Rig
+- veraPDF jars: `bench/tools/vera` via Maven (`mvn dependency:copy-dependencies` on org.verapdf.apps:greenfield-apps 1.28.1); Maven itself unpacked in bench/tools/maven.
+- Corpora: GovDocs1 zips from digitalcorpora S3 into bench/corpus/govdocs; pdf.js `test/pdfs` sparse checkout into bench/corpus/pdfjs. Both gitignored.
+- `bench/final.sh` reruns everything; `bench/summarize.py` prints the tables; `bench/look.py ORIG CONV` shows a visual diff; `bench/vcheck.py FILE` shows veraPDF failures.
 
-## How to run
-- `cargo build --release`
-- `uv run --with numpy bench/judge.py --corpus bench/corpus/govdocs --out bench/out/run`
-- tools: veraPDF jars via Maven in bench/tools/vera (gitignored), GovDocs1 zips 001-004 from digitalcorpora
+## Known gaps (next work)
+- DeviceN without Colorants (needs PostScript/sampled function evaluation to build Separations).
+- Non-embedded CJK fonts without ToUnicode; non-embedded predefined CMaps outside PDF 1.7's list (need CMap data).
+- Pages larger than 14,400 units (UserUnit scaling), transfer functions (could be applied to colours instead of dropped).
+- FreeText and form-field appearance generation with text (currently border only).
 
-## Next
-- PDF/A-1b, 3b (embedded files + Factur-X), 2u (ToUnicode everywhere)
-- modern corpus (LibreOffice, Chrome, LaTeX, Word), pdf.js test corpus for robustness
-- wasm web app, licence keys, product page, CI, release
+## Launch
+See docs/LAUNCH.md: public repo, aspic.dev, live Stripe, deploy.

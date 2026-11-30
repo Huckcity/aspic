@@ -51,7 +51,7 @@ nav a:hover { color: var(--ink); }
 h1 { font: 500 clamp(40px, 5.2vw, 66px)/1.02 var(--serif); letter-spacing: -0.025em; margin: 18px 0 22px; }
 h1 em { font-style: italic; color: var(--amber); }
 .lede { font-size: 20px; color: var(--ink-2); }
-.proofline { display: flex; gap: 28px; margin-top: 30px; flex-wrap: wrap; }
+.proofline { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 28px; margin-top: 30px; }
 .proofline div { border-left: 3px solid var(--verdigris); padding-left: 12px; }
 .proofline strong { display: block; font: 600 30px/1.1 var(--serif); }
 .proofline span { color: var(--ink-3); font-size: 14px; }
@@ -154,3 +154,4 @@ footer a { color: var(--ink-3); }
   .hero, .split, .grid3, .prices { grid-template-columns: 1fr; }
   nav a { margin-left: 14px; }
 }
+.split > *, .hero > * { min-width: 0; }

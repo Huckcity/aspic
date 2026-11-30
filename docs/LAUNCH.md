@@ -11,5 +11,5 @@ Live:
 - Key emails from licence@aspic.dev (Cloudflare Email Sending; licence@aspic.algd.store is a fallback sender), Reply-To hello@aspic.dev. hello@ and support@aspic.dev forward to Adam (Email Routing). Payment links redirect to https://aspic.dev/claim.
 - Factory estate.json entry `aspic`; Lookout watches the site and /api/health and names both payment links.
 
-Still to do:
-1. **crates.io**: no crates token in the secrets store, the GitHub repo secrets or cargo's login on this machine. With a token: `secrets run <NAME> -- sh -c 'CARGO_REGISTRY_TOKEN=$<NAME> cargo publish'`, then add a trusted publisher for Huckcity/aspic release.yml on crates.io and set repo variable PUBLISH_CRATES=true.
+Distribution:
+- crates.io: `aspic` 0.1.0 published 30 Nov 2026 (cargo login on adam-desktop). Trusted publisher configured for Huckcity/aspic release.yml and repo variable PUBLISH_CRATES=true, so the next `vX.Y.Z` tag publishes to crates.io without a token (bump Cargo.toml version first).

@@ -14,6 +14,8 @@ pub mod lexer;
 pub mod object;
 pub mod textfix;
 pub mod writer;
+#[cfg(target_arch = "wasm32")]
+pub mod wasm;
 pub mod xmp;
 
 pub use convert::{Options, Report, convert};

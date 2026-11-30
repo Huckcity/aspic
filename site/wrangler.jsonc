@@ -1,0 +1,18 @@
+{
+  "name": "aspic-site",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "account_id": "e94a36090777d8eea8968737e7c9ffe8",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/buy/*", "/claim", "/lost", "/api/*"], "html_handling": "drop-trailing-slash" },
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "kv_namespaces": [{ "binding": "LICENCES", "id": "ffdd1bef29124477a6fb8f82702834e0" }],
+  // Sandbox until Adam approves live Stripe objects and the aspic.dev domain.
+  "vars": {
+    "LIVEMODE": "false",
+    "STRIPE_ACCOUNT": "",
+    "PAYMENT_LINKS": "{\"plink_1UhYaLRCupACf0ZEwIItJ65W\":\"pro\",\"plink_1UhYaLRCupACf0ZEoY3671ez\":\"commercial\"}",
+    "PAYMENT_LINK_URLS": "{\"pro\":\"https://buy.stripe.com/test_dRm9AV2TL1EM68WbuM9Zm14\",\"commercial\":\"https://buy.stripe.com/test_9B6fZjbqhgzG2WK2Yg9Zm15\"}",
+    "LICENCE_PUBLIC_KEY": "6mjv4pjIb-eXyhYxtJZRZ8VAMtHwWguNdgl-Avje0FU"
+  }
+}

@@ -55,3 +55,21 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+  # crates.io through trusted publishing (OIDC, no stored token). Set the repo
+  # variable PUBLISH_CRATES=true once crates.io trusts this workflow.
+  crates:
+    needs: build
+    if: vars.PUBLISH_CRATES == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

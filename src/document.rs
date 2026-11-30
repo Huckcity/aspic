@@ -21,6 +21,8 @@ pub struct Document {
     pub warnings: Vec<String>,
     pub was_encrypted: bool,
     pub repaired: bool,
+    /// Next free object number (above every number defined or referenced).
+    pub next_num: ObjNum,
 }
 
 #[derive(Debug)]
@@ -619,6 +621,61 @@ impl Document {
             }
         }
 
+        // objects the xref promised but that never loaded: scan for them
+        let mut missing: Vec<u32> = entries
+            .iter()
+            .filter(|(n, e)| !matches!(e, Entry::Offset(0, _)) && !objects.contains_key(n))
+            .map(|(n, _)| *n)
+            .collect();
+        // also anything referenced but absent (damaged or partial xref)
+        {
+            fn refs(o: &Object, out: &mut Vec<u32>) {
+                match o {
+                    Object::Ref(r) => out.push(*r),
+                    Object::Array(a) => a.iter().for_each(|x| refs(x, out)),
+                    Object::Dict(d) => d.0.iter().for_each(|(_, x)| refs(x, out)),
+                    Object::Stream(s) => s.dict.0.iter().for_each(|(_, x)| refs(x, out)),
+                    _ => {}
+                }
+            }
+            let mut all = Vec::new();
+            for (_, (_, o)) in objects.iter() {
+                refs(o, &mut all);
+            }
+            for (_, v) in ld.trailer.iter() {
+                refs(v, &mut all);
+            }
+            all.sort_unstable();
+            all.dedup();
+            let dangling: Vec<u32> = all.into_iter().filter(|r| !objects.contains_key(r) && Some(*r) != enc_ref).collect();
+            if !dangling.is_empty() && !need_scan {
+                let scanned = ld.scan_objects();
+                missing.extend(dangling.into_iter().filter(|r| scanned.contains_key(r)));
+            }
+        }
+        if !missing.is_empty() {
+            if !repaired {
+                ld.warnings.push(format!("{} objects missing from the cross-reference; recovered by scanning", missing.len()));
+            }
+            repaired = true;
+            let scanned = ld.scan_objects();
+            for n in missing {
+                if let Some(&pos) = scanned.get(&n) {
+                    if let Some((num, g, o, _)) = ld.parse_indirect_at(pos) {
+                        if num == n {
+                            let mut o = o;
+                            if let Some(dec) = &decryptor {
+                                if let Object::Stream(s) = &mut o {
+                                    s.data = dec.decrypt_stream(num, g, &s.data);
+                                }
+                                dec.decrypt_strings(num, g, &mut o);
+                            }
+                            objects.insert(n, (g, o));
+                        }
+                    }
+                }
+            }
+        }
         let mut doc = Document {
             objects: objects.into_iter().map(|(k, (_, o))| (k, o)).collect(),
             trailer: ld.trailer,
@@ -626,7 +683,25 @@ impl Document {
             warnings: ld.warnings,
             was_encrypted,
             repaired,
+            next_num: 0,
         };
+        fn max_ref(o: &Object, m: &mut ObjNum) {
+            match o {
+                Object::Ref(r) => *m = (*m).max(*r),
+                Object::Array(a) => a.iter().for_each(|x| max_ref(x, m)),
+                Object::Dict(d) => d.0.iter().for_each(|(_, x)| max_ref(x, m)),
+                Object::Stream(s) => s.dict.0.iter().for_each(|(_, x)| max_ref(x, m)),
+                _ => {}
+            }
+        }
+        let mut m = doc.objects.keys().next_back().copied().unwrap_or(0);
+        for o in doc.objects.values() {
+            max_ref(o, &mut m);
+        }
+        for (_, v) in doc.trailer.iter() {
+            max_ref(v, &mut m);
+        }
+        doc.next_num = m.saturating_add(1);
         doc.trailer.remove("Encrypt");
         if let Some(r) = enc_ref {
             doc.objects.remove(&r);
@@ -676,7 +751,8 @@ impl Document {
     }
 
     pub fn add(&mut self, o: impl Into<Object>) -> ObjNum {
-        let n = self.objects.keys().next_back().copied().unwrap_or(0) + 1;
+        let n = self.next_num.max(self.objects.keys().next_back().copied().unwrap_or(0) + 1);
+        self.next_num = n + 1;
         self.objects.insert(n, o.into());
         n
     }
@@ -737,8 +813,31 @@ impl Document {
         let mut pages: Vec<(ObjNum, Dict)> = Vec::new();
         self.collect_pages(root, Dict::new(), &mut pages, &mut seen, 0);
         if pages.is_empty() {
-            return;
+            // no page found through the tree: look for page objects directly
+            let cands: Vec<ObjNum> = self
+                .objects
+                .iter()
+                .filter(|(_, o)| o.as_dict().is_some_and(|d| d.is_type("Page")))
+                .map(|(k, _)| *k)
+                .collect();
+            for c in cands {
+                pages.push((c, Dict::new()));
+            }
+            if pages.is_empty() {
+                // nothing usable: keep the file valid with one blank page
+                let p = self.add(Object::Dict(Dict::new()));
+                pages.push((p, Dict::new()));
+                self.warnings.push("no readable pages; wrote a blank page".into());
+            }
         }
+        // the root itself may be a page (catalog pointing straight at it)
+        let root = if pages.iter().any(|(n, _)| *n == root) {
+            let r = self.add(Object::Dict(Dict::new()));
+            self.catalog_mut().set("Pages", Object::Ref(r));
+            r
+        } else {
+            root
+        };
         // Rebuild a flat page tree under the root
         let mut kids = Vec::new();
         for (n, inherited) in &pages {

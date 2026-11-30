@@ -8,6 +8,7 @@ pub mod document;
 pub mod filters;
 pub mod fonts;
 pub mod icc;
+pub mod jpx;
 pub mod lexer;
 pub mod object;
 pub mod textfix;

@@ -709,10 +709,11 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
     if !pl.set_width.is_empty() || !pl.add.is_empty() || (cf.needs_int_widths() && !codes.is_empty()) {
         let widths: BTreeMap<u16, f64> = pl.set_width.iter().cloned().collect();
         let adds: Vec<(cff::NewGlyph, Option<u16>, f64)> = pl.add.iter().map(|(nm, k, w)| (cff::NewGlyph::Name(nm.clone()), *k, *w)).collect();
-        if let Some(newcff) = cf.rebuild(&widths, &adds) {
+        let rebuilt = cf.rebuild(&widths, &adds).and_then(|c| if sub.as_deref() == Some(b"OpenType") { cff::rewrap_otf(&raw, &c).map(|o| (o, true)) } else { Some((c, false)) });
+        if let Some((newcff, is_otf)) = rebuilt {
             let mut s = Stream::default();
             filters::set_stream_data(&mut s, &newcff, &[]);
-            s.dict.set("Subtype", Object::name("Type1C"));
+            s.dict.set("Subtype", Object::name(if is_otf { "OpenType" } else { "Type1C" }));
             let sn = ctx.doc.add(Object::Stream(s));
             super::set_key(ctx, fdn, "FontFile3", Object::Ref(sn));
             if !pl.set_width.is_empty() || pl.add.iter().any(|a| a.1.is_some()) {

@@ -19,11 +19,15 @@ def convert(args, src, dst):
     rep = dst + ".report.json"
     cmd = args.cmd.format(**{"in": shlex.quote(src), "out": shlex.quote(dst), "report": shlex.quote(rep)})
     t = time.time()
+    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
     try:
-        p = subprocess.run(cmd, shell=True, capture_output=True, timeout=args.timeout)
+        _, e = p.communicate(timeout=args.timeout)
         rc = p.returncode
-        err = p.stderr.decode("utf-8", "replace")[-400:]
+        err = e.decode("utf-8", "replace")[-400:]
     except subprocess.TimeoutExpired:
+        import signal
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
         rc, err = -9, "timeout"
     r = {"rc": rc, "secs": round(time.time() - t, 3), "err": err.strip(), "exists": os.path.exists(dst) and os.path.getsize(dst) > 0}
     if os.path.exists(rep):

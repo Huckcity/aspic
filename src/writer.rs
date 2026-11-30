@@ -7,7 +7,7 @@ use md5::{Digest, Md5};
 use std::collections::{HashMap, VecDeque};
 
 pub fn write_real(out: &mut Vec<u8>, r: f64) {
-    if !r.is_finite() {
+    if !r.is_finite() || r.abs() < 1e-12 {
         out.push(b'0');
         return;
     }
@@ -16,13 +16,17 @@ pub fn write_real(out: &mut Vec<u8>, r: f64) {
         out.extend_from_slice(format!("{}", r as i64).as_bytes());
         return;
     }
-    let mut s = format!("{r:.6}");
-    if s.contains('.') {
-        while s.ends_with('0') {
-            s.pop();
-        }
-        if s.ends_with('.') {
-            s.pop();
+    // shortest representation that round-trips; at most 12 decimals
+    let mut s = format!("{r}");
+    if let Some(dot) = s.find('.') {
+        if s.len() - dot - 1 > 12 {
+            s = format!("{r:.12}");
+            while s.ends_with('0') {
+                s.pop();
+            }
+            if s.ends_with('.') {
+                s.pop();
+            }
         }
     }
     if s == "-0" {
@@ -31,9 +35,22 @@ pub fn write_real(out: &mut Vec<u8>, r: f64) {
     out.extend_from_slice(s.as_bytes());
 }
 
+/// Names must be UTF-8 and at most 127 bytes in PDF/A: anything else is
+/// replaced, consistently everywhere, by a name derived from its bytes.
+pub fn safe_name(n: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if n.len() <= 127 && std::str::from_utf8(n).is_ok() {
+        return std::borrow::Cow::Borrowed(n);
+    }
+    let h = md5::Md5::digest(n);
+    let hex: String = h.iter().take(6).map(|b| format!("{b:02X}")).collect();
+    let prefix: String = n.iter().take_while(|b| b.is_ascii_alphanumeric()).take(40).map(|&b| b as char).collect();
+    std::borrow::Cow::Owned(format!("{prefix}N{hex}").into_bytes())
+}
+
 pub fn write_name(out: &mut Vec<u8>, n: &[u8]) {
     out.push(b'/');
-    for &b in n {
+    let n = safe_name(n);
+    for &b in n.iter() {
         if b <= b' ' || b >= 0x7f || b == b'#' || crate::lexer::is_delim(b) {
             out.extend_from_slice(format!("#{b:02X}").as_bytes());
         } else {

@@ -65,10 +65,17 @@ pub fn decode_one(name: &[u8], data: &[u8], parms: Option<&Dict>) -> Result<Vec<
         b"ASCII85Decode" => ascii85(data),
         b"RunLengthDecode" => run_length(data),
         b"Crypt" => data.to_vec(),
+        b"BrotliDecode" => {
+            use std::io::Read;
+            let mut out = Vec::new();
+            let mut d = brotli_decompressor::Decompressor::new(data, 4096);
+            let _ = d.read_to_end(&mut out);
+            out
+        }
         n if is_image_filter(n) => return Err(DecodeError::ImageFilter(n.to_vec())),
         n => return Err(DecodeError::Unsupported(n.to_vec())),
     };
-    if matches!(name, b"FlateDecode" | b"LZWDecode") {
+    if matches!(name, b"FlateDecode" | b"LZWDecode" | b"BrotliDecode") {
         if let Some(p) = parms {
             return Ok(unpredict(out, p));
         }

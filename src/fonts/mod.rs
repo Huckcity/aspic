@@ -37,6 +37,16 @@ pub fn fix_fonts(ctx: &mut Ctx) {
     }
     unshare(ctx, &fonts);
     for n in fonts {
+        // required keys
+        if let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() {
+            if !d.is_type("Font") {
+                set_key(ctx, n, "Type", Object::name("Font"));
+            }
+            if d.name("Subtype") != Some(b"Type3") && d.name("BaseFont").is_none() {
+                let fname = resolve_dict_owned(ctx, d.get("FontDescriptor")).and_then(|f| f.name("FontName").map(|x| x.to_vec())).unwrap_or_else(|| format!("Font{n}").into_bytes());
+                set_key(ctx, n, "BaseFont", Object::Name(fname));
+            }
+        }
         let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
         let used: BTreeSet<Vec<u8>> = ctx.font_usage.get(&n).map(|s| s.iter().cloned().collect()).unwrap_or_default();
         match d.name("Subtype").unwrap_or(b"") {
@@ -261,6 +271,19 @@ fn tt_glyph(tt: &TtFont, cms: &[truetype::CmapSub], post: &std::collections::Has
     let c30 = get(3, 0);
     let c10 = get(1, 0);
     let name = enc.get(code);
+    // "g123" / "glyph123" / "gid123": glyph index written as a name
+    if let Some(nm) = name {
+        let digits = nm.strip_prefix("glyph").or_else(|| nm.strip_prefix("gid")).or_else(|| nm.strip_prefix('g'));
+        if let Some(dg) = digits {
+            if !dg.is_empty() && dg.bytes().all(|b| b.is_ascii_digit()) && post.get(nm).is_none() {
+                if let Ok(g) = dg.parse::<u16>() {
+                    if valid(g) {
+                        return Some(g);
+                    }
+                }
+            }
+        }
+    }
     if !symbolic || (has_enc && c31.is_some() && c30.is_none()) {
         if let (Some(c), Some(nm)) = (c31, name) {
             if let Some(u) = glyph_unicode(nm) {
@@ -647,6 +670,37 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     }
     if !drop.codes.is_empty() {
         ctx.drops.insert(n, drop);
+    }
+    // CIDSystemInfo must agree with the CMap (unless Identity)
+    let cmap_ro: Option<(Vec<u8>, Vec<u8>)> = match d.get("Encoding").map(|o| ctx.doc.resolve(o).clone()) {
+        Some(Object::Stream(s)) => s.dict.get("CIDSystemInfo").and_then(|o| ctx.doc.resolve_dict(o)).and_then(|c| {
+            Some((c.get("Registry")?.as_string()?.to_vec(), c.get("Ordering")?.as_string()?.to_vec()))
+        }),
+        Some(Object::Name(nm)) if !nm.starts_with(b"Identity") => {
+            let s = String::from_utf8_lossy(&nm).into_owned();
+            let ord = if s.starts_with("UniJIS") || s.contains("RKSJ") || s.starts_with("90") || s.starts_with("83pv") || s.starts_with("Add") || s.starts_with("EUC") || s.starts_with("Ext") || s == "H" || s == "V" {
+                "Japan1"
+            } else if s.starts_with("UniGB") || s.starts_with("GB") {
+                "GB1"
+            } else if s.starts_with("UniCNS") || s.starts_with("B5") || s.starts_with("ETen") || s.starts_with("HKscs") || s.starts_with("CNS") {
+                "CNS1"
+            } else if s.starts_with("UniKS") || s.starts_with("KSC") {
+                "Korea1"
+            } else {
+                ""
+            };
+            if ord.is_empty() { None } else { Some((b"Adobe".to_vec(), ord.as_bytes().to_vec())) }
+        }
+        _ => None,
+    };
+    if let Some((reg, ord)) = cmap_ro {
+        let cur = desc.get("CIDSystemInfo").and_then(|o| ctx.doc.resolve_dict(o)).cloned().unwrap_or_default();
+        let same = cur.get("Registry").and_then(|o| o.as_string()) == Some(&reg[..]) && cur.get("Ordering").and_then(|o| o.as_string()) == Some(&ord[..]);
+        if !same {
+            let sup = cur.get("Supplement").and_then(|o| o.as_i64()).unwrap_or(0);
+            set_key(ctx, desc_num, "CIDSystemInfo", Object::Dict(crate::dict! { "Registry" => Object::String(reg), "Ordering" => Object::String(ord), "Supplement" => sup }));
+            ctx.fix("matched CIDSystemInfo to the CMap");
+        }
     }
     let fdn = descriptor_num(ctx, desc_num);
     if ctx.opts.part != 1 && remove_key(ctx, fdn, "CIDSet") {

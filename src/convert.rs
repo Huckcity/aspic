@@ -204,6 +204,41 @@ fn make_resources_indirect(ctx: &mut Ctx) {
             d.set("Resources", Object::Ref(r));
         }
     }
+    // direct font dictionaries inside Font resource dicts become indirect
+    let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
+    for n in nums {
+        let font_entry = ctx.doc.get(n).and_then(|o| o.as_dict()).filter(|d| !d.has("Type") || d.has("Font")).and_then(|d| d.get("Font")).cloned();
+        let (fnum, mut fd) = match font_entry {
+            Some(Object::Ref(r)) => match ctx.doc.get(r).and_then(|o| o.as_dict()) {
+                Some(d) => (Some(r), d.clone()),
+                None => continue,
+            },
+            Some(Object::Dict(d)) => (None, d),
+            _ => continue,
+        };
+        let mut changed = false;
+        for i in 0..fd.0.len() {
+            if let Object::Dict(f) = &fd.0[i].1 {
+                if f.has("Subtype") || f.has("BaseFont") {
+                    let r = ctx.doc.add(Object::Dict(f.clone()));
+                    fd.0[i].1 = Object::Ref(r);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            match fnum {
+                Some(r) => {
+                    ctx.doc.objects.insert(r, Object::Dict(fd));
+                }
+                None => {
+                    if let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) {
+                        d.set("Font", fd);
+                    }
+                }
+            }
+        }
+    }
 }
 
 const FORBIDDEN_ACTIONS_2: &[&[u8]] = &[
@@ -538,7 +573,7 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
         }
     }
     // OPM 1 with overprint on ICCBased CMYK is restricted; normalise OPM
-    if g.get("OPM").and_then(|o| o.as_i64()) == Some(1) && (g.get("OP").and_then(|o| o.as_bool()) == Some(true) || g.get("op").and_then(|o| o.as_bool()) == Some(true)) {
+    if g.get("OPM").and_then(|o| o.as_i64()) == Some(1) {
         g.set("OPM", Object::Int(0));
         ctx.fix("set overprint mode 0");
     }
@@ -558,7 +593,13 @@ fn fix_objects(ctx: &mut Ctx) {
                 }
             }
             let fs = filters::filters(&s.dict);
-            let bad_filter = fs.iter().any(|f| f == b"LZWDecode" || f == b"Crypt")
+            let raw_names: Vec<Vec<u8>> = match s.dict.get("Filter") {
+                Some(Object::Name(n)) => vec![n.clone()],
+                Some(Object::Array(a)) => a.iter().filter_map(|o| o.as_name().map(|x| x.to_vec())).collect(),
+                _ => vec![],
+            };
+            let abbreviated = raw_names != fs;
+            let bad_filter = abbreviated || fs.iter().any(|f| f == b"LZWDecode" || f == b"Crypt")
                 || (part == 1 && fs.iter().any(|f| f == b"JPXDecode"))
                 || fs.iter().any(|f| !is_known_filter(f));
             if bad_filter {
@@ -574,6 +615,14 @@ fn fix_objects(ctx: &mut Ctx) {
             let sub = s.dict.name("Subtype").map(|x| x.to_vec());
             match sub.as_deref() {
                 Some(b"Image") => {
+                    let jpx_only = filters::filters(&s.dict) == [b"JPXDecode".to_vec()];
+                    if jpx_only {
+                        if let Some(nd) = crate::jpx::fix(&s.data) {
+                            s.data = nd;
+                            s.dict.set("Length", s.data.len() as i64);
+                            ctx.fix("wrapped JPEG 2000 codestream in a JP2 header");
+                        }
+                    }
                     if s.dict.remove("Alternates").is_some() {
                         ctx.fix("removed image alternates");
                     }
@@ -915,6 +964,17 @@ fn fix_page_boxes(ctx: &mut Ctx, pd: &mut Dict) {
             }
             continue;
         }
+        let (w, h) = ((v[2] - v[0]).abs(), (v[3] - v[1]).abs());
+        if w < 3.0 || h < 3.0 || w > 1e6 || h > 1e6 {
+            if k == "MediaBox" {
+                pd.set(k, vec![Object::Int(0), Object::Int(0), Object::Int(612), Object::Int(792)]);
+                ctx.fix("replaced degenerate MediaBox");
+            } else {
+                pd.remove(k);
+                ctx.fix("removed degenerate page box");
+            }
+            continue;
+        }
         if !matches!(b, Object::Array(_)) || a.iter().any(|o| matches!(o, Object::Ref(_))) {
             pd.set(k, v.iter().map(|&x| Object::Real(x)).collect::<Vec<_>>());
         }
@@ -1009,15 +1069,29 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
     if !d.has("AP") && !zero && sub != b"Popup" && sub != b"Link" {
         // Generate an appearance
         let r = rect.unwrap();
-        let data = crate::appearance::generate(&ctx.doc, &d, &sub, r);
+        let mut ap = crate::appearance::build(&ctx.doc, &d, &sub, r);
+        if ctx.opts.part == 1 {
+            ap.resources = Dict::new(); // no transparency in PDF/A-1
+            ap.content = String::from_utf8_lossy(&ap.content).replace("/G0 gs\n", "").into_bytes();
+        }
+        let data = ap.content;
         let mut s = Stream { dict: Dict::new(), data: Vec::new() };
         s.dict.set("Type", Object::name("XObject"));
         s.dict.set("Subtype", Object::name("Form"));
         s.dict.set("BBox", vec![Object::Real(0.0), Object::Real(0.0), Object::Real(r[2] - r[0]), Object::Real(r[3] - r[1])]);
-        s.dict.set("Resources", Dict::new());
+        s.dict.set("Resources", ap.resources);
         filters::set_stream_data(&mut s, &data, &[]);
         let sn = ctx.doc.add(Object::Stream(s));
-        d.set("AP", crate::dict! { "N" => Object::Ref(sn) });
+        let is_btn = sub == b"Widget" && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
+        if is_btn {
+            let state = d.name("AS").map(|x| x.to_vec()).unwrap_or_else(|| b"Off".to_vec());
+            let mut sd = Dict::new();
+            sd.set_raw(state.clone(), Object::Ref(sn));
+            d.set("AP", crate::dict! { "N" => sd });
+            d.set("AS", Object::Name(state));
+        } else {
+            d.set("AP", crate::dict! { "N" => Object::Ref(sn) });
+        }
         ctx.fix("generated annotation appearance");
     }
     Some(d)
@@ -1151,9 +1225,12 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
         return;
     }
     if let Object::Ref(r) = res {
-        if !ctx.resource_dicts.contains(&r) {
-            ctx.resource_dicts.push(r);
+        if ctx.resource_dicts.contains(&r) {
+            return; // already walked (resource graphs can be cyclic)
         }
+        ctx.resource_dicts.push(r);
+    } else if depth > 12 {
+        return;
     }
     let Some(rd) = resources_of(&ctx.doc, &res) else { return };
     if let Some(xo) = rd.get("XObject").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
@@ -1183,6 +1260,13 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
                 continue;
             }
             let fres = fd.get("Resources").cloned().unwrap_or(res.clone());
+            if !fd.has("Resources") {
+                if let Object::Ref(fr) = v {
+                    if let Some(fdm) = ctx.doc.get_mut(*fr).and_then(|o| o.as_dict_mut()) {
+                        fdm.set("Resources", res.clone());
+                    }
+                }
+            }
             if let Some(cp) = fd.get("CharProcs").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
                 for (_, c) in cp.iter() {
                     if let Object::Ref(r) = c {
@@ -1423,11 +1507,13 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
     for c in cs_notes {
         note_cs(ctx, &c, res_dict.as_ref());
     }
-    if changed {
-        if let Some(Object::Stream(s)) = ctx.doc.get_mut(n) {
-            let data = content::serialize(&out);
-            filters::set_stream_data(s, &data, &[]);
-        }
+    // Always write content back in canonical syntax: odd hex strings,
+    // comments glued to operators and out-of-range numbers are read
+    // differently by different readers; our serialisation is unambiguous.
+    let _ = changed;
+    if let Some(Object::Stream(s)) = ctx.doc.get_mut(n) {
+        let data = content::serialize(&out);
+        filters::set_stream_data(s, &data, &[]);
     }
 }
 

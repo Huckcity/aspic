@@ -515,13 +515,161 @@ impl Cff {
     }
 
     /// Advance width of a glyph, and where the width operand sits.
+    /// Advance width of a glyph and, when the width operand is the first
+    /// number of the top-level charstring, its byte length there. Follows
+    /// subroutine calls until the first stack-clearing operator.
     fn width_info(&self, gid: u16) -> Option<(f64, Option<usize>)> {
+        let (w, pos) = self.width_info2(gid)?;
+        match pos {
+            // width present but inside a subroutine: readable, not patchable
+            Some(None) => Some((w, None)).filter(|_| false).or(Some((w, None))),
+            Some(Some(l)) => Some((w, Some(l))),
+            None => Some((w, None)),
+        }
+    }
+
+    /// Can the width of this glyph be rewritten?
+    fn width_patchable(&self, gid: u16) -> bool {
+        !matches!(self.width_info2(gid), Some((_, Some(None))) | None)
+    }
+
+    fn width_info2(&self, gid: u16) -> Option<(f64, Option<Option<usize>>)> {
+        let cs = self.charstrings.get(gid as usize)?;
+        self.width_of_bytes(cs, self.priv_of(gid))
+    }
+
+    fn width_of_bytes(&self, cs: &[u8], p: &PrivInfo) -> Option<(f64, Option<Option<usize>>)> {
+        // stack of (value, Some(byte length) if pushed at top level as the first operand)
+        let mut stack: Vec<(f64, Option<usize>)> = Vec::new();
+        let mut first_top: Option<usize> = None;
+        let r = self.interp(cs, p, &mut stack, &mut first_top, 0, true)?;
+        let n = stack.len();
+        let has_w = match r {
+            1 | 3 | 18 | 23 | 19 | 20 => n % 2 == 1,
+            21 => n == 3,
+            22 | 4 => n == 2,
+            14 => n == 1 || n == 5,
+            _ => return None,
+        };
+        if has_w {
+            let (v, top_len) = stack[0];
+            Some((p.nominal_w + v, Some(top_len)))
+        } else {
+            Some((p.default_w, None))
+        }
+    }
+
+    /// The charstring with every subroutine call inlined.
+    fn flatten(&self, gid: u16) -> Option<Vec<u8>> {
         let cs = self.charstrings.get(gid as usize)?;
         let p = self.priv_of(gid);
+        let mut out = Vec::with_capacity(cs.len() * 2);
+        let mut st = FlatState { nargs: 0, nstems: 0, last_num: None, seen_clear: false };
+        match self.flat_run(cs, p, &mut out, &mut st, 0)? {
+            true => Some(out),
+            false => {
+                out.push(14);
+                Some(out)
+            }
+        }
+    }
+
+    /// Returns Some(true) when endchar was reached.
+    fn flat_run(&self, cs: &[u8], p: &PrivInfo, out: &mut Vec<u8>, st: &mut FlatState, depth: usize) -> Option<bool> {
+        if depth > 10 {
+            return None;
+        }
         let mut i = 0;
-        let mut nargs = 0usize;
-        let mut first_len = 0usize;
-        let mut first_val = 0.0;
+        while i < cs.len() {
+            let b = cs[i];
+            let len = match b {
+                28 => 3,
+                32..=246 => 1,
+                247..=254 => 2,
+                255 => 5,
+                _ => 0,
+            };
+            if len > 0 {
+                let start = out.len();
+                out.extend_from_slice(cs.get(i..i + len)?);
+                st.last_num = Some((start, cs.get(i..i + len)?.to_vec()));
+                st.nargs += 1;
+                i += len;
+                continue;
+            }
+            match b {
+                10 | 29 => {
+                    let (start, bytes) = st.last_num.take()?;
+                    if start + bytes.len() != out.len() {
+                        return None; // index not pushed right before the call
+                    }
+                    let idx = self.width_of_bytes_num(&bytes)?;
+                    out.truncate(start);
+                    st.nargs -= 1;
+                    let subrs = if b == 10 { &p.subrs } else { &self.gsubrs };
+                    let k = idx as i64 + bias(subrs.len()) as i64;
+                    let sub = subrs.get(usize::try_from(k).ok()?)?;
+                    if self.flat_run(sub, p, out, st, depth + 1)? {
+                        return Some(true);
+                    }
+                    i += 1;
+                }
+                11 => return Some(false),
+                14 => {
+                    out.push(14);
+                    return Some(true);
+                }
+                1 | 3 | 18 | 23 => {
+                    st.nstems += st.nargs / 2;
+                    out.push(b);
+                    st.nargs = 0;
+                    st.last_num = None;
+                    i += 1;
+                }
+                19 | 20 => {
+                    st.nstems += st.nargs / 2;
+                    st.nargs = 0;
+                    st.last_num = None;
+                    let nb = st.nstems.div_ceil(8);
+                    out.push(b);
+                    out.extend_from_slice(cs.get(i + 1..i + 1 + nb)?);
+                    i += 1 + nb;
+                }
+                12 => {
+                    out.extend_from_slice(cs.get(i..i + 2)?);
+                    st.nargs = 0;
+                    st.last_num = None;
+                    i += 2;
+                }
+                _ => {
+                    out.push(b);
+                    st.nargs = 0;
+                    st.last_num = None;
+                    i += 1;
+                }
+            }
+            st.seen_clear = true;
+        }
+        Some(false)
+    }
+
+    fn width_of_bytes_num(&self, b: &[u8]) -> Option<f64> {
+        let v = b[0];
+        Some(match v {
+            28 => i16::from_be_bytes([*b.get(1)?, *b.get(2)?]) as f64,
+            32..=246 => v as f64 - 139.0,
+            247..=250 => (v as f64 - 247.0) * 256.0 + *b.get(1)? as f64 + 108.0,
+            251..=254 => -(v as f64 - 251.0) * 256.0 - *b.get(1)? as f64 - 108.0,
+            _ => i32::from_be_bytes([*b.get(1)?, *b.get(2)?, *b.get(3)?, *b.get(4)?]) as f64 / 65536.0,
+        })
+    }
+
+    /// Run until the first stack-clearing operator; returns that operator.
+    fn interp(&self, cs: &[u8], p: &PrivInfo, stack: &mut Vec<(f64, Option<usize>)>, first_top: &mut Option<usize>, depth: usize, top: bool) -> Option<u8> {
+        if depth > 10 {
+            return None;
+        }
+        let mut i = 0;
         while i < cs.len() {
             let b = cs[i];
             let (len, val) = match b {
@@ -530,25 +678,30 @@ impl Cff {
                 247..=250 => (2, ((b as f64 - 247.0) * 256.0) + *cs.get(i + 1)? as f64 + 108.0),
                 251..=254 => (2, -((b as f64 - 251.0) * 256.0) - *cs.get(i + 1)? as f64 - 108.0),
                 255 => (5, i32::from_be_bytes([*cs.get(i + 1)?, *cs.get(i + 2)?, *cs.get(i + 3)?, *cs.get(i + 4)?]) as f64 / 65536.0),
-                _ => {
-                    let has_w = match b {
-                        1 | 3 | 18 | 23 | 19 | 20 => nargs % 2 == 1,
-                        21 => nargs == 3,
-                        22 | 4 => nargs == 2,
-                        14 => nargs == 1 || nargs == 5,
-                        _ => return None, // width hidden behind a subroutine call or similar
-                    };
-                    return Some(if has_w { (p.nominal_w + first_val, Some(first_len)) } else { (p.default_w, None) });
+                10 | 29 => {
+                    let (idx, _) = stack.pop()?;
+                    let subrs = if b == 10 { &p.subrs } else { &self.gsubrs };
+                    let k = idx as i64 + bias(subrs.len()) as i64;
+                    let sub = subrs.get(usize::try_from(k).ok()?)?;
+                    match self.interp(sub, p, stack, first_top, depth + 1, false) {
+                        Some(11) => {} // return: continue here
+                        other => return other,
+                    }
+                    i += 1;
+                    continue;
                 }
+                11 => return Some(11),
+                12 => return Some(12), // escape ops (flex etc.) clear the stack; no width info
+                _ => return Some(b),
             };
-            if nargs == 0 {
-                first_len = len;
-                first_val = val;
+            let at_top = top && stack.is_empty() && first_top.is_none();
+            stack.push((val, if at_top { Some(len) } else { None }));
+            if at_top {
+                *first_top = Some(len);
             }
-            nargs += 1;
             i += len;
         }
-        Some((p.default_w, None))
+        Some(14)
     }
 
     /// Glyph-space to 1/1000 em scale (FontMatrix[0] * 1000).
@@ -579,9 +732,19 @@ impl Cff {
     }
 
     fn with_width_nom(&self, gid: u16, w: f64, int_nominal: bool) -> Option<Vec<u8>> {
-        let (_, pos) = self.width_info(gid)?;
-        let cs = &self.charstrings[gid as usize];
         let p = self.priv_of(gid);
+        let flat;
+        let (cs, pos): (&[u8], Option<usize>) = if self.width_patchable(gid) {
+            (&self.charstrings[gid as usize], self.width_info(gid)?.1)
+        } else {
+            // width hidden in a subroutine: inline the subroutines first
+            flat = self.flatten(gid)?;
+            match self.width_of_bytes(&flat, p)? {
+                (_, Some(Some(l))) => (&flat, Some(l)),
+                (_, None) => (&flat, None),
+                _ => return None,
+            }
+        };
         let sc = self.scale(gid);
         let w = if sc != 0.0 { w / sc } else { w };
         let nom = if int_nominal { p.nominal_w.round() } else { p.nominal_w };
@@ -630,16 +793,11 @@ impl Cff {
             // explicit width on every glyph relative to an integer nominal
             for g in 0..cs.len() {
                 let p = self.priv_of(g as u16);
-                let nom_i = p.nominal_w.round();
-                if let Some((w, pos)) = self.width_info(g as u16) {
-                    let body = &self.charstrings[g];
-                    let mut out = Vec::new();
-                    enc_cs_num(&mut out, w - nom_i);
-                    match pos {
-                        Some(len) => out.extend_from_slice(&body[len..]),
-                        None => out.extend_from_slice(body),
+                let _ = p;
+                if let Some(w) = self.width(g as u16) {
+                    if let Some(out) = self.with_width_nom(g as u16, w, true) {
+                        cs[g] = out;
                     }
-                    cs[g] = out;
                 }
             }
             for (i, p) in self.privs.iter().enumerate() {
@@ -832,6 +990,14 @@ fn is_identity_matrix(d: &DictEntries) -> bool {
     })
 }
 
+struct FlatState {
+    nargs: usize,
+    nstems: usize,
+    last_num: Option<(usize, Vec<u8>)>,
+    #[allow(dead_code)]
+    seen_clear: bool,
+}
+
 pub enum NewGlyph {
     Name(String),
     Cid(u32),
@@ -866,6 +1032,7 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
     let Some(Object::Stream(ps)) = fd.get("FontFile3").map(|o| ctx.doc.resolve(o).clone()) else { return };
     let Some(raw) = filters::decode_full(&ps) else { return };
     let opentype = ps.dict.name("Subtype") == Some(b"OpenType");
+    let raw_otf = raw.clone();
     let data = if opentype {
         match super::truetype::TtFont::parse(&raw).and_then(|t| t.table(b"CFF ").map(|c| c.to_vec())) {
             Some(c) => c,
@@ -907,8 +1074,14 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
         return;
     };
     let mut s = Stream::default();
-    filters::set_stream_data(&mut s, &newcff, &[]);
-    s.dict.set("Subtype", Object::name(if cf.is_cid() { "CIDFontType0C" } else { "Type1C" }));
+    if opentype {
+        let Some(otf) = rewrap_otf(&raw_otf, &newcff) else { return };
+        filters::set_stream_data(&mut s, &otf, &[]);
+        s.dict.set("Subtype", Object::name("OpenType"));
+    } else {
+        filters::set_stream_data(&mut s, &newcff, &[]);
+        s.dict.set("Subtype", Object::name(if cf.is_cid() { "CIDFontType0C" } else { "Type1C" }));
+    }
     let sn = ctx.doc.add(Object::Stream(s));
     if let Some(d) = ctx.doc.get_mut(fdn).and_then(|o| o.as_dict_mut()) {
         d.set("FontFile3", Object::Ref(sn));
@@ -919,4 +1092,65 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
     if !add.is_empty() {
         ctx.fix("added blank glyphs for undefined CIDs");
     }
+}
+
+/// Put a rebuilt CFF back into its OpenType container, with hmtx/hhea/maxp
+/// matching the new glyph set and widths.
+pub fn rewrap_otf(orig: &[u8], new_cff: &[u8]) -> Option<Vec<u8>> {
+    let tt = super::truetype::TtFont::parse(orig)?;
+    let cf = Cff::parse(new_cff)?;
+    let n = cf.charstrings.len();
+    let upem = tt.upem as f64;
+    let mut hmtx = Vec::with_capacity(n * 4);
+    let mut maxadv = 0u16;
+    for g in 0..n {
+        let adv = match cf.width(g as u16) {
+            Some(w) => (w * upem / 1000.0).round().clamp(0.0, 65535.0) as u16,
+            None => tt.advance(g as u16),
+        };
+        maxadv = maxadv.max(adv);
+        let lsb = if (g as u16) < tt.num_glyphs { tt.lsb(g as u16) } else { 0 };
+        hmtx.extend_from_slice(&adv.to_be_bytes());
+        hmtx.extend_from_slice(&lsb.to_be_bytes());
+    }
+    let mut hhea = tt.table(b"hhea")?.to_vec();
+    if hhea.len() < 36 {
+        return None;
+    }
+    hhea[10..12].copy_from_slice(&maxadv.to_be_bytes());
+    hhea[34..36].copy_from_slice(&(n as u16).to_be_bytes());
+    let mut maxp = tt.table(b"maxp")?.to_vec();
+    if maxp.len() < 6 {
+        return None;
+    }
+    maxp[4..6].copy_from_slice(&(n as u16).to_be_bytes());
+    let changed_count = n != tt.num_glyphs as usize;
+    let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::new();
+    for (tag, _) in tt.tables.iter() {
+        let data = match tag {
+            b"CFF " => new_cff.to_vec(),
+            b"hmtx" => hmtx.clone(),
+            b"hhea" => hhea.clone(),
+            b"maxp" => maxp.clone(),
+            b"DSIG" => continue,
+            b"vmtx" | b"vhea" | b"VORG" | b"hdmx" | b"LTSH" if changed_count => continue,
+            b"post" if changed_count => {
+                let mut p = tt.table(b"post")?.to_vec();
+                p.truncate(32);
+                if p.len() < 32 {
+                    p.resize(32, 0);
+                }
+                p[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+                p
+            }
+            t => tt.table(t)?.to_vec(),
+        };
+        let mut t4 = [0u8; 4];
+        t4.copy_from_slice(tag);
+        tables.push((t4, data));
+    }
+    // OpenType CFF fonts use the 'OTTO' tag
+    let mut out = super::truetype::assemble(tables);
+    out[0..4].copy_from_slice(b"OTTO");
+    Some(out)
 }

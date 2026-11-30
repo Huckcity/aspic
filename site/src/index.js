@@ -2,7 +2,7 @@
 // plus selling: /buy/<kind> -> Stripe, /claim -> key, /lost, /api/stripe.
 import { claim, lost, webhook, revokedList } from './sales.js';
 import { claimPage, failPage, lostPage } from './pages.js';
-import { SESSION_RE } from './stripe.js';
+import { SESSION_RE, secret } from './stripe.js';
 
 const plain = (s, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
@@ -49,6 +49,11 @@ export default {
       } catch (e) {
         return plain(`error: ${e.message}`, 500);
       }
+    }
+    if (path === '/api/health') {
+      // presence only, never values: what a sale needs to issue and mail a key
+      const has = { stripe_key: !!(await secret(env, 'STRIPE_KEY')), webhook_secret: !!(await secret(env, 'STRIPE_WEBHOOK_SECRET')), signing_key: !!(await secret(env, 'LICENCE_SIGNING_KEY')), mail: !!env.EMAIL, kv: !!env.LICENCES, live: String(env.LIVEMODE) === 'true' };
+      return Response.json({ ok: Object.values(has).every(Boolean), ...has }, { headers: { 'cache-control': 'no-store' } });
     }
     if (path === '/api/licence/revoked') {
       return Response.json({ revoked: await revokedList(env) }, { headers: { 'cache-control': 'public, max-age=600' } });

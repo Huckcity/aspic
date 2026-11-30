@@ -11,7 +11,7 @@ Converts PDFs to PDF/A-1b, 2b, 2u and 3b (with attachments and Factur-X/ZUGFeRD/
 
 ## Surfaces
 - CLI `aspic convert` (batch folders, parallel, report JSON), Rust library, WebAssembly (`site/build.sh`).
-- Site Worker in `site/` (not deployed): product page + browser converter, /buy/{pro,commercial}, /claim, /lost, /api/stripe, /api/licence/revoked. Sandbox purchase, claim, Pro unlock and refund-revoke proven 30 Nov 2026.
+- Site Worker in `site/`, live at https://aspic.algd.store: product page + browser converter, /buy/{pro,commercial}, /claim, /lost, /api/stripe, /api/licence/revoked. Sandbox purchase, claim, Pro unlock and refund-revoke proven 30 Nov 2026.
 - CI: Linux/macOS/Windows tests + wasm build (green). release.yml builds five platforms on `v*` tags (not yet run).
 
 ## Rig

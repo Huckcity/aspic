@@ -14,6 +14,7 @@ fn main() -> ExitCode {
     let mut output = None;
     let mut opts = aspic::Options::default();
     let mut report = false;
+    let mut report_json: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -30,6 +31,10 @@ fn main() -> ExitCode {
                 opts.conformance = args.get(i).and_then(|s| s.chars().next()).unwrap_or('b').to_ascii_uppercase();
             }
             "--report" => report = true,
+            "--report-json" => {
+                i += 1;
+                report_json = args.get(i).cloned();
+            }
             s if !s.starts_with('-') && input.is_none() => input = Some(s.to_string()),
             _ => return usage(),
         }
@@ -48,6 +53,9 @@ fn main() -> ExitCode {
             if let Err(e) = std::fs::write(&output, out) {
                 eprintln!("error: {output}: {e}");
                 return ExitCode::from(1);
+            }
+            if let Some(p) = &report_json {
+                let _ = std::fs::write(p, rep.to_json());
             }
             if report {
                 for (k, v) in &rep.fixes {

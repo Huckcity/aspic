@@ -16,7 +16,8 @@ VERA = os.path.join(HERE, "tools", "vera", "lib", "*")
 
 
 def convert(args, src, dst):
-    cmd = args.cmd.format(**{"in": shlex.quote(src), "out": shlex.quote(dst)})
+    rep = dst + ".report.json"
+    cmd = args.cmd.format(**{"in": shlex.quote(src), "out": shlex.quote(dst), "report": shlex.quote(rep)})
     t = time.time()
     try:
         p = subprocess.run(cmd, shell=True, capture_output=True, timeout=args.timeout)
@@ -24,7 +25,16 @@ def convert(args, src, dst):
         err = p.stderr.decode("utf-8", "replace")[-400:]
     except subprocess.TimeoutExpired:
         rc, err = -9, "timeout"
-    return {"rc": rc, "secs": round(time.time() - t, 3), "err": err.strip(), "exists": os.path.exists(dst) and os.path.getsize(dst) > 0}
+    r = {"rc": rc, "secs": round(time.time() - t, 3), "err": err.strip(), "exists": os.path.exists(dst) and os.path.getsize(dst) > 0}
+    if os.path.exists(rep):
+        try:
+            j = json.load(open(rep))
+            r["substituted"] = sum(v for k, v in j.get("fixes", {}).items() if "substitute" in k)
+            r["dropped"] = j.get("fixes", {}).get("removed characters that would show .notdef", 0)
+        except Exception:
+            pass
+        os.remove(rep)
+    return r
 
 
 def vera_shard(files, flavour, outjson):
@@ -60,9 +70,9 @@ def parse_vera(path):
 
 
 def render(pdf, prefix, pages, dpi):
-    subprocess.run(["pdftoppm", "-gray", "-r", str(dpi), "-l", str(pages), pdf, prefix],
+    subprocess.run(["pdftoppm", "-r", str(dpi), "-l", str(pages), pdf, prefix],
                    capture_output=True, timeout=300)
-    return sorted(glob.glob(prefix + "*.pgm"))
+    return sorted(glob.glob(prefix + "*.ppm"))
 
 
 def read_pgm(path):
@@ -72,10 +82,11 @@ def read_pgm(path):
     # P5\nW H\n255\n
     parts = data.split(maxsplit=4)
     w, h = int(parts[1]), int(parts[2])
-    arr = np.frombuffer(parts[4][: w * h], dtype=np.uint8)
-    if arr.size < w * h:
-        arr = np.pad(arr, (0, w * h - arr.size))
-    return arr.reshape(h, w)
+    n = w * h * 3
+    arr = np.frombuffer(parts[4][:n], dtype=np.uint8)
+    if arr.size < n:
+        arr = np.pad(arr, (0, n - arr.size))
+    return arr.reshape(h, w, 3)
 
 
 def visual(args, src, dst, tmp):
@@ -90,7 +101,7 @@ def visual(args, src, dst, tmp):
         if A.shape != B.shape:
             worst = max(worst, 100.0)
             continue
-        d = np.abs(A.astype(np.int16) - B.astype(np.int16))
+        d = np.abs(A.astype(np.int16) - B.astype(np.int16)).max(axis=2)
         frac = float((d > 40).mean()) * 100
         worst = max(worst, frac)
     for f in a + b:
@@ -102,7 +113,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--corpus", required=True, nargs="+")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--cmd", default=os.path.join(HERE, "..", "target", "release", "aspic") + " convert {in} -o {out}")
+    ap.add_argument("--cmd", default=os.path.join(HERE, "..", "target", "release", "aspic") + " convert {in} -o {out} --report-json {report}")
     ap.add_argument("--flavour", default="2b")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--jobs", type=int, default=14)
@@ -210,6 +221,13 @@ def summarize(results, desc, args):
         print("\n| rule | files | description |\n|---|---|---|")
         for k, c in cnt.most_common(40):
             print(f"| {k} | {c} | {desc.get(k, '')} |")
+    nos = [r for r in results.values() if r.get("visual") and r["visual"].get("diff") is not None and not r.get("substituted")]
+    if any("substituted" in r for r in results.values()):
+        ok = sum(1 for r in nos if r["visual"]["diff"] < 0.5)
+        sub = sum(1 for r in results.values() if r.get("substituted"))
+        print(f"\nfiles with every font embedded already: {len(nos)}; visually unchanged {ok} ({100*ok/max(len(nos),1):.1f}%). files needing substitute fonts: {sub}")
+        bad = sorted(((r["visual"]["diff"], k) for k, r in results.items() if r.get("visual") and r["visual"].get("diff") and r["visual"]["diff"] >= 0.5 and not r.get("substituted")), reverse=True)
+        print("changed without substitution: " + ", ".join(f"{k}:{d}" for d, k in bad[:25]))
     fails = [k for k, r in results.items() if not r.get("exists")]
     if fails:
         print(f"\nconversion failures ({len(fails)}): " + ", ".join(f"{k}:{results[k].get('err','')[:60]}" for k in fails[:15]))

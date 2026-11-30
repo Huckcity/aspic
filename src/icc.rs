@@ -228,12 +228,44 @@ fn lut16(inputs: usize, outputs: usize, grid: usize, f: impl Fn(&[f64]) -> Vec<f
     t
 }
 
-/// CMYK printer profile: C,M,Y,K -> RGB = (1-C)(1-K)..., the conversion PDF
-/// viewers apply to DeviceCMYK without a profile.
+/// DeviceCMYK to RGB the way PDF viewers do it without a profile: a
+/// multilinear blend of the 16 ink corners measured on SWOP-like press
+/// output (the same model xpdf/poppler use, close to Acrobat's default).
+pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> (f64, f64, f64) {
+    let (c1, m1, y1, k1) = (1.0 - c, 1.0 - m, 1.0 - y, 1.0 - k);
+    // (weight, r, g, b) per corner: c m y k
+    let corners: [(f64, f64, f64, f64); 16] = [
+        (c1 * m1 * y1 * k1, 1.0, 1.0, 1.0),
+        (c1 * m1 * y1 * k, 0.1373, 0.1216, 0.1255),
+        (c1 * m1 * y * k1, 1.0, 0.9490, 0.0),
+        (c1 * m1 * y * k, 0.1098, 0.1020, 0.0),
+        (c1 * m * y1 * k1, 0.9255, 0.0, 0.5490),
+        (c1 * m * y1 * k, 0.1412, 0.0, 0.0),
+        (c1 * m * y * k1, 0.9294, 0.1098, 0.1412),
+        (c1 * m * y * k, 0.1333, 0.0, 0.0),
+        (c * m1 * y1 * k1, 0.0, 0.6784, 0.9373),
+        (c * m1 * y1 * k, 0.0, 0.0588, 0.1412),
+        (c * m1 * y * k1, 0.0, 0.6510, 0.3137),
+        (c * m1 * y * k, 0.0, 0.0745, 0.0),
+        (c * m * y1 * k1, 0.1804, 0.1922, 0.5725),
+        (c * m * y1 * k, 0.0, 0.0, 0.0078),
+        (c * m * y * k1, 0.2118, 0.2119, 0.2235),
+        (c * m * y * k, 0.0, 0.0, 0.0),
+    ];
+    let mut rgb = (0.0, 0.0, 0.0);
+    for (w, r, g, b) in corners {
+        rgb.0 += w * r;
+        rgb.1 += w * g;
+        rgb.2 += w * b;
+    }
+    rgb
+}
+
+/// CMYK printer profile reproducing what viewers show for DeviceCMYK.
 pub fn cmyk() -> Vec<u8> {
-    let a2b = lut16(4, 3, 9, |x| {
+    let a2b = lut16(4, 3, 11, |x| {
         let (c, m, y, k) = (x[0], x[1], x[2], x[3]);
-        let (r, g, b) = ((1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k));
+        let (r, g, b) = cmyk_to_rgb(c, m, y, k);
         let (l, a, bb) = srgb_to_lab(r, g, b);
         enc_lab(l, a, bb).iter().map(|&v| v as f64 / 65535.0).collect()
     });

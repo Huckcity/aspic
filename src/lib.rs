@@ -16,3 +16,10 @@ pub mod xmp;
 pub use convert::{Options, Report, convert};
 pub use document::Document;
 pub use object::{Dict, Object, Stream};
+
+/// Format a number the way it is written in PDF syntax.
+pub fn lexer_fmt(v: f64) -> String {
+    let mut out = Vec::new();
+    writer::write_real(&mut out, v);
+    String::from_utf8(out).unwrap_or_default()
+}

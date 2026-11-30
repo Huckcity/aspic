@@ -16,6 +16,10 @@ crate-type = ["rlib", "cdylib"]
 name = "aspic"
 path = "src/main.rs"
 
+[features]
+default = ["bundled-fonts"]
+bundled-fonts = []
+
 [dependencies]
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 md-5 = "0.11"

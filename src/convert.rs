@@ -98,6 +98,8 @@ pub struct Ctx {
     /// All resource dictionaries met while walking content (by object number
     /// or synthetic id for direct dicts that were made indirect).
     pub resource_dicts: Vec<ObjNum>,
+    /// Font descriptors already owned by a font (shared ones get cloned).
+    pub claimed_descriptors: HashSet<ObjNum>,
 }
 
 impl Ctx {
@@ -125,6 +127,7 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
         used_cmyk: false,
         font_usage: HashMap::new(),
         resource_dicts: Vec::new(),
+        claimed_descriptors: HashSet::new(),
     };
     for w in ctx.doc.warnings.clone() {
         ctx.warn(w);

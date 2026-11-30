@@ -1,6 +1,7 @@
 //! Aspic: convert PDF files to PDF/A.
 
 pub mod appearance;
+pub mod attach;
 pub mod content;
 pub mod convert;
 pub mod crypt;

@@ -22,6 +22,10 @@ pub struct Options {
     pub producer: String,
     /// Password for encrypted input (user or owner).
     pub password: String,
+    /// Files to attach (PDF/A-3 only).
+    pub attachments: Vec<crate::attach::Attachment>,
+    /// Set when one attachment is a Factur-X / ZUGFeRD invoice.
+    pub facturx: Option<crate::attach::FacturX>,
 }
 
 impl Default for Options {
@@ -33,6 +37,8 @@ impl Default for Options {
             system_fonts: true,
             producer: format!("Aspic {}", env!("CARGO_PKG_VERSION")),
             password: String::new(),
+            attachments: Vec::new(),
+            facturx: None,
         }
     }
 }
@@ -186,6 +192,8 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
     crate::fonts::fix_fonts(&mut ctx);
     crate::textfix::drop_codes(&mut ctx);
     fix_colour(&mut ctx);
+    let atts = ctx.opts.attachments.clone();
+    crate::attach::fix_embedded_files(&mut ctx, &atts);
     fix_metadata(&mut ctx);
     let version = if ctx.opts.part == 1 { "1.4" } else { "1.7" };
     let out = crate::writer::write(&ctx.doc, version);
@@ -1263,9 +1271,23 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
             }
             let fres = fd.get("Resources").cloned().unwrap_or(res.clone());
             if !fd.has("Resources") {
+                // explicit resources for the glyph procedures: the parent's,
+                // minus Type 3 fonts (which would make the graph cyclic)
+                let mut own = resources_of(&ctx.doc, &res).unwrap_or_default();
+                if let Some(fdict) = own.get("Font").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+                    let mut kept = Dict::new();
+                    for (k, fv) in fdict.iter() {
+                        let t3 = ctx.doc.resolve_dict(fv).is_some_and(|x| x.name("Subtype") == Some(b"Type3"));
+                        if !t3 {
+                            kept.set_raw(k.clone(), fv.clone());
+                        }
+                    }
+                    own.set("Font", kept);
+                }
+                let rn = ctx.doc.add(Object::Dict(own));
                 if let Object::Ref(fr) = v {
                     if let Some(fdm) = ctx.doc.get_mut(*fr).and_then(|o| o.as_dict_mut()) {
-                        fdm.set("Resources", res.clone());
+                        fdm.set("Resources", Object::Ref(rn));
                     }
                 }
             }
@@ -2012,6 +2034,13 @@ fn fix_metadata(ctx: &mut Ctx) {
         conformance: ctx.opts.conformance,
         ..Default::default()
     };
+    let mut meta = meta;
+    if let (Some(fx), 3) = (&ctx.opts.facturx, ctx.opts.part) {
+        let (ns, props, schema) = crate::attach::facturx_xmp(fx);
+        meta.extra_namespaces = ns;
+        meta.extra_props = props;
+        meta.extension_schemas = schema;
+    }
     // Rebuild Info to match the XMP exactly
     let mut ni = Dict::new();
     for (k, v) in info.iter() {

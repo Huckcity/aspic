@@ -44,7 +44,7 @@ def convert(args, src, dst):
 def vera_shard(files, flavour, outjson):
     with open(outjson + ".lst", "w") as f:
         f.write("\n".join(files))
-    cmd = ["java", "-Xmx3g", "-cp", VERA, "org.verapdf.apps.GreenfieldCliWrapper", "-f", flavour,
+    cmd = ["java", "-Xmx2g", "-cp", VERA, "org.verapdf.apps.GreenfieldCliWrapper", "-f", flavour,
            "--format", "json", "--maxfailuresdisplayed", "1"] + files
     with open(outjson, "w") as f:
         subprocess.run(cmd, stdout=f, stderr=subprocess.DEVNULL, timeout=7200)
@@ -53,7 +53,15 @@ def vera_shard(files, flavour, outjson):
 def parse_vera(path):
     res = {}
     try:
-        data = json.load(open(path))
+        raw = open(path).read()
+        try:
+            data = json.loads(raw)
+        except Exception:
+            # truncated output (the JVM died): keep the complete jobs
+            cut = raw.rfind('}},{"itemDetails"')
+            if cut < 0:
+                return res
+            data = json.loads(raw[:cut + 2] + "]}}")
     except Exception as e:
         return res
     for job in data.get("report", {}).get("jobs", []):
@@ -170,7 +178,18 @@ def main():
         v = parse_vera(os.path.join(args.out, f"vera{i}.json"))
         desc.update(v.pop("_desc", {}))
         vera.update(v)
-    print(f"veraPDF {len(outs)} files in {time.time()-t1:.0f}s", file=sys.stderr, flush=True)
+    # files whose shard died: validate again in small batches
+    missing = [f for f in outs if os.path.basename(f) not in vera]
+    if missing:
+        batches = [missing[i:i + 4] for i in range(0, len(missing), 4)]
+        def redo(i):
+            vera_shard(batches[i], args.flavour, os.path.join(args.out, f"redo{i}.json"))
+            return parse_vera(os.path.join(args.out, f"redo{i}.json"))
+        with ThreadPoolExecutor(6) as ex:
+            for v in ex.map(redo, range(len(batches))):
+                desc.update(v.pop("_desc", {}))
+                vera.update(v)
+    print(f"veraPDF {len(outs)} files in {time.time()-t1:.0f}s ({len(missing)} revalidated)", file=sys.stderr, flush=True)
     for n, r in results.items():
         if n in vera:
             r.update(vera[n])

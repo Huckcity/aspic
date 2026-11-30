@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 fn usage() -> ExitCode {
-    eprintln!("usage: aspic convert <in.pdf> -o <out.pdf> [--part 1|2|3] [--level b|u] [--report]");
+    eprintln!("usage: aspic convert <in.pdf> -o <out.pdf> [--part 1|2|3] [--level b|u] [--password PW]\n          [--attach FILE[:Relationship]] [--facturx invoice.xml] [--report] [--report-json FILE]");
     ExitCode::from(2)
 }
 
@@ -31,6 +31,44 @@ fn main() -> ExitCode {
                 opts.conformance = args.get(i).and_then(|s| s.chars().next()).unwrap_or('b').to_ascii_uppercase();
             }
             "--report" => report = true,
+            "--attach" => {
+                i += 1;
+                let Some(spec) = args.get(i) else { return usage() };
+                let (path, rel) = match spec.rsplit_once(':') {
+                    Some((p, r)) if ["Source", "Data", "Alternative", "Supplement", "Unspecified"].contains(&r) => (p.to_string(), r.to_string()),
+                    _ => (spec.clone(), "Unspecified".to_string()),
+                };
+                let Ok(data) = std::fs::read(&path) else {
+                    eprintln!("error: cannot read {path}");
+                    return ExitCode::from(1);
+                };
+                let name = std::path::Path::new(&path).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or(path.clone());
+                opts.attachments.push(aspic::attach::Attachment { mime: aspic::attach::mime_for(&name).into(), name, data, relationship: rel, description: String::new() });
+                opts.part = 3;
+            }
+            "--facturx" | "--zugferd" => {
+                i += 1;
+                let Some(path) = args.get(i) else { return usage() };
+                let Ok(data) = std::fs::read(path) else {
+                    eprintln!("error: cannot read {path}");
+                    return ExitCode::from(1);
+                };
+                let Some(level) = aspic::attach::facturx_level(&data) else {
+                    eprintln!("error: {path} is not a Cross Industry Invoice (Factur-X / ZUGFeRD)");
+                    return ExitCode::from(1);
+                };
+                let name = if level == "XRECHNUNG" { "xrechnung.xml" } else { "factur-x.xml" }.to_string();
+                let rel = if level == "MINIMUM" || level == "BASIC WL" { "Data" } else { "Alternative" };
+                opts.attachments.push(aspic::attach::Attachment {
+                    name: name.clone(),
+                    data,
+                    mime: "text/xml".into(),
+                    relationship: rel.into(),
+                    description: "Factur-X/ZUGFeRD invoice".into(),
+                });
+                opts.facturx = Some(aspic::attach::FacturX { level, file_name: name });
+                opts.part = 3;
+            }
             "--password" => {
                 i += 1;
                 opts.password = args.get(i).cloned().unwrap_or_default();

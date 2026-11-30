@@ -1,0 +1,29 @@
+[package]
+name = "aspic"
+version = "0.1.0"
+edition = "2024"
+description = "Convert any PDF to valid PDF/A-1b, 2b, 2u or 3b, judged by veraPDF"
+license = "AGPL-3.0-only"
+repository = "https://github.com/Huckcity/aspic"
+readme = "README.md"
+keywords = ["pdf", "pdfa", "archival", "verapdf", "zugferd"]
+categories = ["command-line-utilities", "encoding"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "aspic"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+md-5 = "0.11"
+sha2 = "0.11"
+aes = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = 1

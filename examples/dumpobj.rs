@@ -9,7 +9,11 @@ fn main() {
                 println!("{n}: {:?}", s.dict);
                 if let Some(d) = aspic::filters::decode_full(s) {
                     let show = &d[..d.len().min(600)];
-                    if show.iter().all(|b| b.is_ascii()) { println!("{}", String::from_utf8_lossy(show)); } else { println!("[{} bytes binary]", d.len()); }
+                    if show.iter().all(|b| b.is_ascii()) {
+                        println!("{}", String::from_utf8_lossy(show));
+                    } else {
+                        println!("[{} bytes binary]", d.len());
+                    }
                 }
             }
             Some(o) => println!("{n}: {o:?}"),

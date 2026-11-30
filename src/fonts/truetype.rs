@@ -15,7 +15,12 @@ pub fn i16_at(d: &[u8], o: usize) -> Option<i16> {
     u16_at(d, o).map(|v| v as i16)
 }
 pub fn u32_at(d: &[u8], o: usize) -> Option<u32> {
-    Some(u32::from_be_bytes([*d.get(o)?, *d.get(o + 1)?, *d.get(o + 2)?, *d.get(o + 3)?]))
+    Some(u32::from_be_bytes([
+        *d.get(o)?,
+        *d.get(o + 1)?,
+        *d.get(o + 2)?,
+        *d.get(o + 3)?,
+    ]))
 }
 
 #[derive(Clone)]
@@ -58,9 +63,18 @@ impl<'a> TtFont<'a> {
                 tables.insert(tag, (off, len));
             }
         }
-        let mut f = TtFont { data, tables, upem: 1000, num_glyphs: 0, long_loca: false, num_hmetrics: 0 };
+        let mut f = TtFont {
+            data,
+            tables,
+            upem: 1000,
+            num_glyphs: 0,
+            long_loca: false,
+            num_hmetrics: 0,
+        };
         let head = f.table(b"head")?;
-        f.upem = u16_at(head, 18).filter(|&u| (16..=16384).contains(&u)).unwrap_or(1000);
+        f.upem = u16_at(head, 18)
+            .filter(|&u| (16..=16384).contains(&u))
+            .unwrap_or(1000);
         f.long_loca = i16_at(head, 50).unwrap_or(0) != 0;
         f.num_glyphs = f.table(b"maxp").and_then(|m| u16_at(m, 4)).unwrap_or(0);
         f.num_hmetrics = f.table(b"hhea").and_then(|h| u16_at(h, 34)).unwrap_or(0);
@@ -91,9 +105,15 @@ impl<'a> TtFont<'a> {
         let loca = self.table(b"loca")?;
         let glyf = self.table(b"glyf")?;
         let (a, b) = if self.long_loca {
-            (u32_at(loca, gid as usize * 4)? as usize, u32_at(loca, gid as usize * 4 + 4)? as usize)
+            (
+                u32_at(loca, gid as usize * 4)? as usize,
+                u32_at(loca, gid as usize * 4 + 4)? as usize,
+            )
         } else {
-            (u16_at(loca, gid as usize * 2)? as usize * 2, u16_at(loca, gid as usize * 2 + 2)? as usize * 2)
+            (
+                u16_at(loca, gid as usize * 2)? as usize * 2,
+                u16_at(loca, gid as usize * 2 + 2)? as usize * 2,
+            )
         };
         if b < a || a > glyf.len() {
             return Some(&[]);
@@ -102,14 +122,18 @@ impl<'a> TtFont<'a> {
     }
 
     pub fn advance(&self, gid: u16) -> u16 {
-        let Some(h) = self.table(b"hmtx") else { return 0 };
+        let Some(h) = self.table(b"hmtx") else {
+            return 0;
+        };
         let n = self.num_hmetrics.max(1);
         let i = gid.min(n - 1) as usize;
         u16_at(h, i * 4).unwrap_or(0)
     }
 
     pub fn lsb(&self, gid: u16) -> i16 {
-        let Some(h) = self.table(b"hmtx") else { return 0 };
+        let Some(h) = self.table(b"hmtx") else {
+            return 0;
+        };
         let n = self.num_hmetrics.max(1) as usize;
         if (gid as usize) < n {
             i16_at(h, gid as usize * 4 + 2).unwrap_or(0)
@@ -125,13 +149,22 @@ impl<'a> TtFont<'a> {
 
     pub fn cmaps(&self) -> Vec<CmapSub> {
         let mut out = Vec::new();
-        let Some(c) = self.table(b"cmap") else { return out };
+        let Some(c) = self.table(b"cmap") else {
+            return out;
+        };
         let n = u16_at(c, 2).unwrap_or(0) as usize;
         for i in 0..n {
             let r = 4 + i * 8;
-            let (Some(p), Some(e), Some(off)) = (u16_at(c, r), u16_at(c, r + 2), u32_at(c, r + 4)) else { break };
+            let (Some(p), Some(e), Some(off)) = (u16_at(c, r), u16_at(c, r + 2), u32_at(c, r + 4))
+            else {
+                break;
+            };
             if let Some(map) = parse_cmap_sub(c, off as usize) {
-                out.push(CmapSub { platform: p, encoding: e, map });
+                out.push(CmapSub {
+                    platform: p,
+                    encoding: e,
+                    map,
+                });
             }
         }
         out
@@ -140,7 +173,9 @@ impl<'a> TtFont<'a> {
     /// Glyph names from 'post' format 2.
     pub fn post_names(&self) -> HashMap<String, u16> {
         let mut out = HashMap::new();
-        let Some(p) = self.table(b"post") else { return out };
+        let Some(p) = self.table(b"post") else {
+            return out;
+        };
         if u32_at(p, 0) != Some(0x0002_0000) {
             return out;
         }
@@ -157,7 +192,9 @@ impl<'a> TtFont<'a> {
             off += l;
         }
         for g in 0..n {
-            let Some(idx) = u16_at(p, 34 + g * 2) else { break };
+            let Some(idx) = u16_at(p, 34 + g * 2) else {
+                break;
+            };
             let name = if (idx as usize) < 258 {
                 MAC_GLYPHS.get(idx as usize).map(|s| s.to_string())
             } else {
@@ -172,8 +209,13 @@ impl<'a> TtFont<'a> {
 
     /// Components of a composite glyph.
     pub fn components(&self, gid: u16) -> Vec<u16> {
-        let Some(g) = self.glyph(gid) else { return vec![] };
-        composite_components(g).into_iter().map(|(_, c)| c).collect()
+        let Some(g) = self.glyph(gid) else {
+            return vec![];
+        };
+        composite_components(g)
+            .into_iter()
+            .map(|(_, c)| c)
+            .collect()
     }
 }
 
@@ -185,7 +227,9 @@ pub fn composite_components(g: &[u8]) -> Vec<(usize, u16)> {
     }
     let mut o = 10;
     loop {
-        let (Some(flags), Some(gi)) = (u16_at(g, o), u16_at(g, o + 2)) else { break };
+        let (Some(flags), Some(gi)) = (u16_at(g, o), u16_at(g, o + 2)) else {
+            break;
+        };
         out.push((o + 2, gi));
         o += 4;
         o += if flags & 1 != 0 { 4 } else { 2 };
@@ -291,7 +335,7 @@ fn checksum(d: &[u8]) -> u32 {
 }
 
 pub fn assemble(mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
-    tables.sort_by(|a, b| a.0.cmp(&b.0));
+    tables.sort_by_key(|a| a.0);
     let n = tables.len();
     let mut es = 0;
     while (1 << (es + 1)) <= n {
@@ -322,12 +366,12 @@ pub fn assemble(mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
         off = 12 + n * 16 + body.len();
     }
     out.extend_from_slice(&body);
-    if let Some(hp) = head_pos {
-        if hp + 12 <= out.len() {
-            out[hp + 8..hp + 12].copy_from_slice(&[0, 0, 0, 0]);
-            let adj = 0xB1B0_AFBAu32.wrapping_sub(checksum(&out));
-            out[hp + 8..hp + 12].copy_from_slice(&adj.to_be_bytes());
-        }
+    if let Some(hp) = head_pos
+        && hp + 12 <= out.len()
+    {
+        out[hp + 8..hp + 12].copy_from_slice(&[0, 0, 0, 0]);
+        let adj = 0xB1B0_AFBAu32.wrapping_sub(checksum(&out));
+        out[hp + 8..hp + 12].copy_from_slice(&adj.to_be_bytes());
     }
     out
 }
@@ -414,7 +458,11 @@ pub fn rebuild(src: &TtFont, wants: &[Want], subset: bool, symbolic_cmap: bool) 
                 data[pos..pos + 2].copy_from_slice(&nc.to_be_bytes());
             }
         }
-        glyphs.push(OutGlyph { data, advance: src.advance(g), lsb: src.lsb(g) });
+        glyphs.push(OutGlyph {
+            data,
+            advance: src.advance(g),
+            lsb: src.lsb(g),
+        });
     }
     if glyphs.len() + wants.len() > 65535 {
         return None;
@@ -427,12 +475,24 @@ pub fn rebuild(src: &TtFont, wants: &[Want], subset: bool, symbolic_cmap: bool) 
             Some(ng) => {
                 let srcg = src.glyph(keep[ng as usize]).unwrap_or(&[]);
                 if srcg.is_empty() {
-                    glyphs.push(OutGlyph { data: Vec::new(), advance: adv, lsb: 0 });
+                    glyphs.push(OutGlyph {
+                        data: Vec::new(),
+                        advance: adv,
+                        lsb: 0,
+                    });
                 } else {
-                    glyphs.push(OutGlyph { data: composite_to(ng, srcg), advance: adv, lsb: src.lsb(keep[ng as usize]) });
+                    glyphs.push(OutGlyph {
+                        data: composite_to(ng, srcg),
+                        advance: adv,
+                        lsb: src.lsb(keep[ng as usize]),
+                    });
                 }
             }
-            None => glyphs.push(OutGlyph { data: Vec::new(), advance: adv, lsb: 0 }),
+            None => glyphs.push(OutGlyph {
+                data: Vec::new(),
+                advance: adv,
+                lsb: 0,
+            }),
         }
         map.push((w.key, new));
     }
@@ -460,7 +520,10 @@ pub fn rebuild(src: &TtFont, wants: &[Want], subset: bool, symbolic_cmap: bool) 
         return None;
     }
     head[50..52].copy_from_slice(&1i16.to_be_bytes());
-    let mut hhea = src.table(b"hhea").map(|h| h.to_vec()).unwrap_or_else(|| default_hhea(src));
+    let mut hhea = src
+        .table(b"hhea")
+        .map(|h| h.to_vec())
+        .unwrap_or_else(|| default_hhea(src));
     if hhea.len() < 36 {
         hhea = default_hhea(src);
     }
@@ -486,10 +549,10 @@ pub fn rebuild(src: &TtFont, wants: &[Want], subset: bool, symbolic_cmap: bool) 
     maxp[30..32].copy_from_slice(&mcd.to_be_bytes());
     let mut post = vec![0u8; 32];
     post[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
-    if let Some(p) = src.table(b"post") {
-        if p.len() >= 16 {
-            post[4..16].copy_from_slice(&p[4..16]); // italic angle, underline
-        }
+    if let Some(p) = src.table(b"post")
+        && p.len() >= 16
+    {
+        post[4..16].copy_from_slice(&p[4..16]); // italic angle, underline
     }
     let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
         (*b"head", head),
@@ -514,7 +577,10 @@ pub fn rebuild(src: &TtFont, wants: &[Want], subset: bool, symbolic_cmap: bool) 
         // CID fonts: cmap not used by PDF, but a valid one keeps validators happy
         tables.push((*b"cmap", symbolic_cmap_table(&[])));
     }
-    Some(Rebuilt { font: assemble(tables), map })
+    Some(Rebuilt {
+        font: assemble(tables),
+        map,
+    })
 }
 
 fn default_hhea(src: &TtFont) -> Vec<u8> {
@@ -528,7 +594,10 @@ fn default_hhea(src: &TtFont) -> Vec<u8> {
 }
 
 fn minimal_name() -> Vec<u8> {
-    let s: Vec<u8> = "Aspic".encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
+    let s: Vec<u8> = "Aspic"
+        .encode_utf16()
+        .flat_map(|u| u.to_be_bytes())
+        .collect();
     let mut t = Vec::new();
     t.extend_from_slice(&0u16.to_be_bytes());
     t.extend_from_slice(&1u16.to_be_bytes());
@@ -588,21 +657,38 @@ fn symbolic_cmap_table(map: &[(u32, u16)]) -> Vec<u8> {
         es += 1;
     }
     let sr = (1 << es) * 2;
-    for v in [4u16, len as u16, 0, (nseg * 2) as u16, sr as u16, es as u16, (nseg * 2 - sr) as u16] {
+    for v in [
+        4u16,
+        len as u16,
+        0,
+        (nseg * 2) as u16,
+        sr as u16,
+        es as u16,
+        (nseg * 2 - sr) as u16,
+    ] {
         f4.extend_from_slice(&v.to_be_bytes());
     }
     for v in &ends {
         f4.extend_from_slice(&v.to_be_bytes());
     }
     f4.extend_from_slice(&0u16.to_be_bytes());
-    for v in starts.iter().chain(deltas.iter()).chain(ros.iter()).chain(glyph_arr.iter()) {
+    for v in starts
+        .iter()
+        .chain(deltas.iter())
+        .chain(ros.iter())
+        .chain(glyph_arr.iter())
+    {
         f4.extend_from_slice(&v.to_be_bytes());
     }
     // format 6 for (1,0)
     let mut f6 = Vec::new();
     let first = codes.first().copied().unwrap_or(0);
     let last = codes.last().copied().unwrap_or(0);
-    let count = if codes.is_empty() { 0 } else { last - first + 1 };
+    let count = if codes.is_empty() {
+        0
+    } else {
+        last - first + 1
+    };
     for v in [6u16, (10 + count as usize * 2) as u16, 0, first, count] {
         f6.extend_from_slice(&v.to_be_bytes());
     }
@@ -634,30 +720,264 @@ fn symbolic_cmap_table(map: &[(u32, u16)]) -> Vec<u8> {
 }
 
 pub static MAC_GLYPHS: [&str; 258] = [
-    ".notdef", ".null", "nonmarkingreturn", "space", "exclam", "quotedbl", "numbersign", "dollar", "percent",
-    "ampersand", "quotesingle", "parenleft", "parenright", "asterisk", "plus", "comma", "hyphen", "period", "slash",
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "colon", "semicolon", "less",
-    "equal", "greater", "question", "at", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O",
-    "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "bracketleft", "backslash", "bracketright", "asciicircum",
-    "underscore", "grave", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
-    "s", "t", "u", "v", "w", "x", "y", "z", "braceleft", "bar", "braceright", "asciitilde", "Adieresis", "Aring",
-    "Ccedilla", "Eacute", "Ntilde", "Odieresis", "Udieresis", "aacute", "agrave", "acircumflex", "adieresis", "atilde",
-    "aring", "ccedilla", "eacute", "egrave", "ecircumflex", "edieresis", "iacute", "igrave", "icircumflex",
-    "idieresis", "ntilde", "oacute", "ograve", "ocircumflex", "odieresis", "otilde", "uacute", "ugrave", "ucircumflex",
-    "udieresis", "dagger", "degree", "cent", "sterling", "section", "bullet", "paragraph", "germandbls", "registered",
-    "copyright", "trademark", "acute", "dieresis", "notequal", "AE", "Oslash", "infinity", "plusminus", "lessequal",
-    "greaterequal", "yen", "mu", "partialdiff", "summation", "product", "pi", "integral", "ordfeminine",
-    "ordmasculine", "Omega", "ae", "oslash", "questiondown", "exclamdown", "logicalnot", "radical", "florin",
-    "approxequal", "Delta", "guillemotleft", "guillemotright", "ellipsis", "nonbreakingspace", "Agrave", "Atilde",
-    "Otilde", "OE", "oe", "endash", "emdash", "quotedblleft", "quotedblright", "quoteleft", "quoteright", "divide",
-    "lozenge", "ydieresis", "Ydieresis", "fraction", "currency", "guilsinglleft", "guilsinglright", "fi", "fl",
-    "daggerdbl", "periodcentered", "quotesinglbase", "quotedblbase", "perthousand", "Acircumflex", "Ecircumflex",
-    "Aacute", "Edieresis", "Egrave", "Iacute", "Icircumflex", "Idieresis", "Igrave", "Oacute", "Ocircumflex", "apple",
-    "Ograve", "Uacute", "Ucircumflex", "Ugrave", "dotlessi", "circumflex", "tilde", "macron", "breve", "dotaccent",
-    "ring", "cedilla", "hungarumlaut", "ogonek", "caron", "Lslash", "lslash", "Scaron", "scaron", "Zcaron", "zcaron",
-    "brokenbar", "Eth", "eth", "Yacute", "yacute", "Thorn", "thorn", "minus", "multiply", "onesuperior", "twosuperior",
-    "threesuperior", "onehalf", "onequarter", "threequarters", "franc", "Gbreve", "gbreve", "Idotaccent", "Scedilla",
-    "scedilla", "Cacute", "cacute", "Ccaron", "ccaron", "dcroat",
+    ".notdef",
+    ".null",
+    "nonmarkingreturn",
+    "space",
+    "exclam",
+    "quotedbl",
+    "numbersign",
+    "dollar",
+    "percent",
+    "ampersand",
+    "quotesingle",
+    "parenleft",
+    "parenright",
+    "asterisk",
+    "plus",
+    "comma",
+    "hyphen",
+    "period",
+    "slash",
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "colon",
+    "semicolon",
+    "less",
+    "equal",
+    "greater",
+    "question",
+    "at",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z",
+    "bracketleft",
+    "backslash",
+    "bracketright",
+    "asciicircum",
+    "underscore",
+    "grave",
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k",
+    "l",
+    "m",
+    "n",
+    "o",
+    "p",
+    "q",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z",
+    "braceleft",
+    "bar",
+    "braceright",
+    "asciitilde",
+    "Adieresis",
+    "Aring",
+    "Ccedilla",
+    "Eacute",
+    "Ntilde",
+    "Odieresis",
+    "Udieresis",
+    "aacute",
+    "agrave",
+    "acircumflex",
+    "adieresis",
+    "atilde",
+    "aring",
+    "ccedilla",
+    "eacute",
+    "egrave",
+    "ecircumflex",
+    "edieresis",
+    "iacute",
+    "igrave",
+    "icircumflex",
+    "idieresis",
+    "ntilde",
+    "oacute",
+    "ograve",
+    "ocircumflex",
+    "odieresis",
+    "otilde",
+    "uacute",
+    "ugrave",
+    "ucircumflex",
+    "udieresis",
+    "dagger",
+    "degree",
+    "cent",
+    "sterling",
+    "section",
+    "bullet",
+    "paragraph",
+    "germandbls",
+    "registered",
+    "copyright",
+    "trademark",
+    "acute",
+    "dieresis",
+    "notequal",
+    "AE",
+    "Oslash",
+    "infinity",
+    "plusminus",
+    "lessequal",
+    "greaterequal",
+    "yen",
+    "mu",
+    "partialdiff",
+    "summation",
+    "product",
+    "pi",
+    "integral",
+    "ordfeminine",
+    "ordmasculine",
+    "Omega",
+    "ae",
+    "oslash",
+    "questiondown",
+    "exclamdown",
+    "logicalnot",
+    "radical",
+    "florin",
+    "approxequal",
+    "Delta",
+    "guillemotleft",
+    "guillemotright",
+    "ellipsis",
+    "nonbreakingspace",
+    "Agrave",
+    "Atilde",
+    "Otilde",
+    "OE",
+    "oe",
+    "endash",
+    "emdash",
+    "quotedblleft",
+    "quotedblright",
+    "quoteleft",
+    "quoteright",
+    "divide",
+    "lozenge",
+    "ydieresis",
+    "Ydieresis",
+    "fraction",
+    "currency",
+    "guilsinglleft",
+    "guilsinglright",
+    "fi",
+    "fl",
+    "daggerdbl",
+    "periodcentered",
+    "quotesinglbase",
+    "quotedblbase",
+    "perthousand",
+    "Acircumflex",
+    "Ecircumflex",
+    "Aacute",
+    "Edieresis",
+    "Egrave",
+    "Iacute",
+    "Icircumflex",
+    "Idieresis",
+    "Igrave",
+    "Oacute",
+    "Ocircumflex",
+    "apple",
+    "Ograve",
+    "Uacute",
+    "Ucircumflex",
+    "Ugrave",
+    "dotlessi",
+    "circumflex",
+    "tilde",
+    "macron",
+    "breve",
+    "dotaccent",
+    "ring",
+    "cedilla",
+    "hungarumlaut",
+    "ogonek",
+    "caron",
+    "Lslash",
+    "lslash",
+    "Scaron",
+    "scaron",
+    "Zcaron",
+    "zcaron",
+    "brokenbar",
+    "Eth",
+    "eth",
+    "Yacute",
+    "yacute",
+    "Thorn",
+    "thorn",
+    "minus",
+    "multiply",
+    "onesuperior",
+    "twosuperior",
+    "threesuperior",
+    "onehalf",
+    "onequarter",
+    "threequarters",
+    "franc",
+    "Gbreve",
+    "gbreve",
+    "Idotaccent",
+    "Scedilla",
+    "scedilla",
+    "Cacute",
+    "cacute",
+    "Ccaron",
+    "ccaron",
+    "dcroat",
 ];
 
 #[cfg(test)]
@@ -665,15 +985,37 @@ mod tests {
     use super::*;
     #[test]
     fn rebuild_liberation() {
-        let data = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/LiberationSans-Regular.ttf")).unwrap();
+        let data = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fonts/LiberationSans-Regular.ttf"
+        ))
+        .unwrap();
         let f = TtFont::parse(&data).unwrap();
         let cm = f.cmaps();
-        let uni = cm.iter().find(|c| c.platform == 3 && c.encoding == 1).unwrap();
+        let uni = cm
+            .iter()
+            .find(|c| c.platform == 3 && c.encoding == 1)
+            .unwrap();
         let ga = uni.map[&0x41];
-        let wants = vec![Want { key: 65, gid: Some(ga), width: 667.0 }, Want { key: 66, gid: None, width: 500.0 }];
+        let wants = vec![
+            Want {
+                key: 65,
+                gid: Some(ga),
+                width: 667.0,
+            },
+            Want {
+                key: 66,
+                gid: None,
+                width: 500.0,
+            },
+        ];
         let r = rebuild(&f, &wants, true, true).unwrap();
         let g = TtFont::parse(&r.font).unwrap();
-        let c30 = g.cmaps().into_iter().find(|c| c.platform == 3 && c.encoding == 0).unwrap();
+        let c30 = g
+            .cmaps()
+            .into_iter()
+            .find(|c| c.platform == 3 && c.encoding == 0)
+            .unwrap();
         let na = c30.map[&0xF041];
         assert_eq!(g.width1000(na).round(), 667.0);
         let nb = c30.map[&0xF042];

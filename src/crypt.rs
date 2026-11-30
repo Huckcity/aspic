@@ -7,8 +7,8 @@ use md5::{Digest, Md5};
 use sha2::{Sha256, Sha384, Sha512};
 
 const PAD: [u8; 32] = [
-    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00,
-    0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
+    0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08,
+    0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,14 +70,14 @@ fn aes_cbc_decrypt(key: &[u8], iv: &[u8; 16], data: &[u8], unpad: bool) -> Vec<u
         32 => run!(aes::Aes256::new_from_slice(key).unwrap()),
         _ => return data.to_vec(),
     }
-    if unpad {
-        if let Some(&p) = out.last() {
-            if (1..=16).contains(&p) && out.len() >= p as usize {
-                let n = out.len() - p as usize;
-                if out[n..].iter().all(|&b| b == p) {
-                    out.truncate(n);
-                }
-            }
+    if unpad
+        && let Some(&p) = out.last()
+        && (1..=16).contains(&p)
+        && out.len() >= p as usize
+    {
+        let n = out.len() - p as usize;
+        if out[n..].iter().all(|&b| b == p) {
+            out.truncate(n);
         }
     }
     out
@@ -88,7 +88,7 @@ fn aes128_cbc_encrypt_nopad(key: &[u8], iv: &[u8], data: &[u8]) -> Vec<u8> {
     let mut prev = [0u8; 16];
     prev.copy_from_slice(&iv[..16]);
     let mut out = Vec::with_capacity(data.len());
-    for chunk in data.chunks_exact(16) {
+    for chunk in data.as_chunks::<16>().0 {
         let mut x = [0u8; 16];
         for i in 0..16 {
             x[i] = chunk[i] ^ prev[i];
@@ -102,14 +102,19 @@ fn aes128_cbc_encrypt_nopad(key: &[u8], iv: &[u8], data: &[u8]) -> Vec<u8> {
 }
 
 fn bytes(d: &Dict, k: &str) -> Vec<u8> {
-    d.get(k).and_then(|o| o.as_string()).map(|s| s.to_vec()).unwrap_or_default()
+    d.get(k)
+        .and_then(|o| o.as_string())
+        .map(|s| s.to_vec())
+        .unwrap_or_default()
 }
 
 fn method_for(enc: &Dict, cf_name: Option<&[u8]>, v: i64) -> Method {
     if v < 4 {
         return Method::Rc4;
     }
-    let Some(name) = cf_name else { return Method::None };
+    let Some(name) = cf_name else {
+        return Method::None;
+    };
     if name == b"Identity" {
         return Method::None;
     }
@@ -178,7 +183,10 @@ impl Decryptor {
         let o = bytes(enc, "O");
         let u = bytes(enc, "U");
         let p = enc.get("P").and_then(|o| o.as_i64()).unwrap_or(-1) as i32;
-        let encrypt_metadata = enc.get("EncryptMetadata").and_then(|o| o.as_bool()).unwrap_or(true);
+        let encrypt_metadata = enc
+            .get("EncryptMetadata")
+            .and_then(|o| o.as_bool())
+            .unwrap_or(true);
         let stm = method_for(enc, enc.name("StmF"), v);
         let str_ = method_for(enc, enc.name("StrF"), v);
         let identity_only = stm == Method::None && str_ == Method::None;
@@ -191,7 +199,11 @@ impl Decryptor {
                 None => return None,
             }
         } else if !password.is_empty() {
-            let len = if v == 1 { 5 } else { (enc.get("Length").and_then(|o| o.as_i64()).unwrap_or(40) / 8).clamp(5, 16) as usize };
+            let len = if v == 1 {
+                5
+            } else {
+                (enc.get("Length").and_then(|o| o.as_i64()).unwrap_or(40) / 8).clamp(5, 16) as usize
+            };
             let k = Self::key_r4(password, &o, p, id0, r, len, encrypt_metadata);
             if Self::check_user(&k, &u, id0, r) {
                 k
@@ -220,7 +232,13 @@ impl Decryptor {
                 }
             }
         };
-        Some(Decryptor { key, rev: r, stm, str_, encrypt_metadata })
+        Some(Decryptor {
+            key,
+            rev: r,
+            stm,
+            str_,
+            encrypt_metadata,
+        })
     }
 
     fn key_r4(pw: &[u8], o: &[u8], p: i32, id0: &[u8], r: i64, len: usize, em: bool) -> Vec<u8> {
@@ -307,11 +325,21 @@ impl Decryptor {
         for cand in [pw, b"".as_slice()] {
             if h(cand, &u[32..40], b"") == u[..32] {
                 let k = h(cand, &u[40..48], b"");
-                return Some(aes_cbc_decrypt(&k, &[0; 16], &ue[..ue.len().min(32)], false));
+                return Some(aes_cbc_decrypt(
+                    &k,
+                    &[0; 16],
+                    &ue[..ue.len().min(32)],
+                    false,
+                ));
             }
             if h(cand, &o[32..40], &u[..48]) == o[..32] {
                 let k = h(cand, &o[40..48], &u[..48]);
-                return Some(aes_cbc_decrypt(&k, &[0; 16], &oe[..oe.len().min(32)], false));
+                return Some(aes_cbc_decrypt(
+                    &k,
+                    &[0; 16],
+                    &oe[..oe.len().min(32)],
+                    false,
+                ));
             }
         }
         None
@@ -338,7 +366,7 @@ impl Decryptor {
             Method::None => data.to_vec(),
             Method::Rc4 => rc4(&self.obj_key(num, gn, m), data),
             Method::Aes128 | Method::Aes256 => {
-                if data.len() < 32 || data.len() % 16 != 0 {
+                if data.len() < 32 || !data.len().is_multiple_of(16) {
                     if data.len() == 16 {
                         return Vec::new();
                     }
@@ -363,8 +391,15 @@ impl Decryptor {
         match obj {
             Object::String(s) => *s = self.run(num, gn, self.str_, s),
             Object::Array(a) => a.iter_mut().for_each(|o| self.decrypt_strings(num, gn, o)),
-            Object::Dict(d) => d.0.iter_mut().for_each(|(_, o)| self.decrypt_strings(num, gn, o)),
-            Object::Stream(s) => s.dict.0.iter_mut().for_each(|(_, o)| self.decrypt_strings(num, gn, o)),
+            Object::Dict(d) => {
+                d.0.iter_mut()
+                    .for_each(|(_, o)| self.decrypt_strings(num, gn, o))
+            }
+            Object::Stream(s) => s
+                .dict
+                .0
+                .iter_mut()
+                .for_each(|(_, o)| self.decrypt_strings(num, gn, o)),
             _ => {}
         }
     }
@@ -375,6 +410,9 @@ mod tests {
     use super::*;
     #[test]
     fn rc4_vector() {
-        assert_eq!(rc4(b"Key", b"Plaintext"), [0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3]);
+        assert_eq!(
+            rc4(b"Key", b"Plaintext"),
+            [0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3]
+        );
     }
 }

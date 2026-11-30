@@ -19,7 +19,11 @@ fn nums(doc: &Document, o: Option<&Object>) -> Vec<f64> {
 }
 
 fn colour_op(c: &[f64], stroke: bool) -> String {
-    let (g, rgb, k) = if stroke { ("G", "RG", "K") } else { ("g", "rg", "k") };
+    let (g, rgb, k) = if stroke {
+        ("G", "RG", "K")
+    } else {
+        ("g", "rg", "k")
+    };
     match c.len() {
         1 => format!("{} {g}", f(c[0])),
         3 => format!("{} {} {} {rgb}", f(c[0]), f(c[1]), f(c[2])),
@@ -29,10 +33,10 @@ fn colour_op(c: &[f64], stroke: bool) -> String {
 }
 
 fn border_width(doc: &Document, d: &Dict) -> f64 {
-    if let Some(bs) = d.get("BS").and_then(|o| doc.resolve_dict(o)) {
-        if let Some(w) = bs.get("W").and_then(|o| doc.resolve(o).as_f64()) {
-            return w;
-        }
+    if let Some(bs) = d.get("BS").and_then(|o| doc.resolve_dict(o))
+        && let Some(w) = bs.get("W").and_then(|o| doc.resolve(o).as_f64())
+    {
+        return w;
     }
     let b = nums(doc, d.get("Border"));
     if b.len() >= 3 {
@@ -88,7 +92,10 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
     let c = nums(doc, d.get("C"));
     let ic = nums(doc, d.get("IC"));
     let bw = border_width(doc, d);
-    let ca = d.get("CA").and_then(|o| doc.resolve(o).as_f64()).unwrap_or(1.0);
+    let ca = d
+        .get("CA")
+        .and_then(|o| doc.resolve(o).as_f64())
+        .unwrap_or(1.0);
     let mut s = String::new();
     let mut res = Dict::new();
     let mut gs = Dict::new();
@@ -100,8 +107,17 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
     match sub {
         b"Square" | b"Circle" => {
             let rd = nums(doc, d.get("RD"));
-            let (l, b, r, t) = if rd.len() == 4 { (rd[0], rd[3], rd[2], rd[1]) } else { (0.0, 0.0, 0.0, 0.0) };
-            let (x0, y0, x1, y1) = (l + bw / 2.0, b + bw / 2.0, w - r - bw / 2.0, h - t - bw / 2.0);
+            let (l, b, r, t) = if rd.len() == 4 {
+                (rd[0], rd[3], rd[2], rd[1])
+            } else {
+                (0.0, 0.0, 0.0, 0.0)
+            };
+            let (x0, y0, x1, y1) = (
+                l + bw / 2.0,
+                b + bw / 2.0,
+                w - r - bw / 2.0,
+                h - t - bw / 2.0,
+            );
             if x1 > x0 && y1 > y0 {
                 let path = if sub == b"Square" {
                     format!("{} {} {} {} re", f(x0), f(y0), f(x1 - x0), f(y1 - y0))
@@ -132,7 +148,13 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
         b"Line" => {
             let l = nums(doc, d.get("L"));
             if l.len() == 4 && !c.is_empty() {
-                s.push_str(&format!("{} w 1 J\n{}\n{} m {} l S\n", f(bw), colour_op(&c, true), pt(l[0], l[1]), pt(l[2], l[3])));
+                s.push_str(&format!(
+                    "{} w 1 J\n{}\n{} m {} l S\n",
+                    f(bw),
+                    colour_op(&c, true),
+                    pt(l[0], l[1]),
+                    pt(l[2], l[3])
+                ));
             }
         }
         b"PolyLine" | b"Polygon" => {
@@ -168,30 +190,34 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
             }
         }
         b"Ink" => {
-            if let Some(Object::Array(lists)) = d.get("InkList").map(|o| doc.resolve(o).clone()) {
-                if !c.is_empty() {
-                    s.push_str(&format!("{} w 1 J 1 j\n{}\n", f(bw), colour_op(&c, true)));
-                    for l in lists {
-                        let v = nums(doc, Some(&l));
-                        if v.len() >= 2 {
-                            s.push_str(&format!("{} m", pt(v[0], v[1])));
-                            if v.len() == 2 {
-                                s.push_str(&format!(" {} l", pt(v[0], v[1])));
-                            }
-                            for xy in v[2..].chunks(2) {
-                                if xy.len() == 2 {
-                                    s.push_str(&format!(" {} l", pt(xy[0], xy[1])));
-                                }
-                            }
-                            s.push_str(" S\n");
+            if let Some(Object::Array(lists)) = d.get("InkList").map(|o| doc.resolve(o).clone())
+                && !c.is_empty()
+            {
+                s.push_str(&format!("{} w 1 J 1 j\n{}\n", f(bw), colour_op(&c, true)));
+                for l in lists {
+                    let v = nums(doc, Some(&l));
+                    if v.len() >= 2 {
+                        s.push_str(&format!("{} m", pt(v[0], v[1])));
+                        if v.len() == 2 {
+                            s.push_str(&format!(" {} l", pt(v[0], v[1])));
                         }
+                        for xy in v[2..].chunks(2) {
+                            if xy.len() == 2 {
+                                s.push_str(&format!(" {} l", pt(xy[0], xy[1])));
+                            }
+                        }
+                        s.push_str(" S\n");
                     }
                 }
             }
         }
         b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly" => {
             let q = nums(doc, d.get("QuadPoints"));
-            let col = if c.is_empty() { vec![1.0, 1.0, 0.0] } else { c.clone() };
+            let col = if c.is_empty() {
+                vec![1.0, 1.0, 0.0]
+            } else {
+                c.clone()
+            };
             if sub == b"Highlight" {
                 gs.set("BM", Object::name("Multiply"));
                 s.push_str(&colour_op(&col, false));
@@ -205,7 +231,12 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
                     break;
                 }
                 // x1y1 x2y2 = top edge, x3y3 x4y4 = bottom edge
-                let (tl, tr, bl, br) = ((quad[0], quad[1]), (quad[2], quad[3]), (quad[4], quad[5]), (quad[6], quad[7]));
+                let (tl, tr, bl, br) = (
+                    (quad[0], quad[1]),
+                    (quad[2], quad[3]),
+                    (quad[4], quad[5]),
+                    (quad[6], quad[7]),
+                );
                 let qh = ((tl.1 - bl.1).powi(2) + (tl.0 - bl.0).powi(2)).sqrt();
                 match sub {
                     b"Highlight" => s.push_str(&format!(
@@ -218,13 +249,24 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
                     b"Underline" => {
                         let lw = (qh / 16.0).max(0.5);
                         let off = lw;
-                        s.push_str(&format!("{} w {} m {} l S\n", f(lw), pt(bl.0, bl.1 + off), pt(br.0, br.1 + off)));
+                        s.push_str(&format!(
+                            "{} w {} m {} l S\n",
+                            f(lw),
+                            pt(bl.0, bl.1 + off),
+                            pt(br.0, br.1 + off)
+                        ));
                     }
                     b"StrikeOut" => {
                         let lw = (qh / 16.0).max(0.5);
-                        let my = |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                        let my =
+                            |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
                         let (l, r) = (my(tl, bl), my(tr, br));
-                        s.push_str(&format!("{} w {} m {} l S\n", f(lw), pt(l.0, l.1), pt(r.0, r.1)));
+                        s.push_str(&format!(
+                            "{} w {} m {} l S\n",
+                            f(lw),
+                            pt(l.0, l.1),
+                            pt(r.0, r.1)
+                        ));
                     }
                     _ => {
                         let lw = (qh / 24.0).max(0.5);
@@ -245,7 +287,11 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
         }
         b"Text" => {
             // a sticky-note icon scaled into the rectangle
-            let col = if c.is_empty() { vec![1.0, 0.82, 0.0] } else { c.clone() };
+            let col = if c.is_empty() {
+                vec![1.0, 0.82, 0.0]
+            } else {
+                c.clone()
+            };
             let sz = w.min(h);
             let k = sz / 20.0;
             s.push_str(&format!(
@@ -259,12 +305,24 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
             ));
             for i in 0..4 {
                 let y = h - (6.0 + 3.5 * i as f64) * k;
-                s.push_str(&format!("{} {} m {} {} l S\n", f(4.0 * k), f(y), f(16.0 * k), f(y)));
+                s.push_str(&format!(
+                    "{} {} m {} {} l S\n",
+                    f(4.0 * k),
+                    f(y),
+                    f(16.0 * k),
+                    f(y)
+                ));
             }
         }
         b"Caret" => {
             let col = if c.is_empty() { vec![0.0] } else { c.clone() };
-            s.push_str(&format!("{}\n0 0 m {} {} l {} 0 l h f\n", colour_op(&col, false), f(w / 2.0), f(h), f(w)));
+            s.push_str(&format!(
+                "{}\n0 0 m {} {} l {} 0 l h f\n",
+                colour_op(&col, false),
+                f(w / 2.0),
+                f(h),
+                f(w)
+            ));
         }
         _ => {
             // Stamp, FreeText border etc.: a border in the annotation colour
@@ -287,5 +345,8 @@ pub fn build(doc: &Document, d: &Dict, sub: &[u8], rect: [f64; 4]) -> Appearance
         content.push_str("/G0 gs\n");
     }
     content.push_str(&s);
-    Appearance { content: content.into_bytes(), resources: res }
+    Appearance {
+        content: content.into_bytes(),
+        resources: res,
+    }
 }

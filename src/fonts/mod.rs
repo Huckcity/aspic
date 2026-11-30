@@ -30,7 +30,11 @@ pub fn fix_fonts(ctx: &mut Ctx) {
     for (n, o) in ctx.doc.objects.iter() {
         if let Some(d) = o.as_dict() {
             let st = d.name("Subtype").unwrap_or(b"");
-            let is_font = d.is_type("Font") || (matches!(st, b"Type1" | b"TrueType" | b"Type3" | b"Type0" | b"MMType1") && (d.has("BaseFont") || d.has("FontDescriptor") || d.has("CharProcs")));
+            let is_font = d.is_type("Font")
+                || (matches!(
+                    st,
+                    b"Type1" | b"TrueType" | b"Type3" | b"Type0" | b"MMType1"
+                ) && (d.has("BaseFont") || d.has("FontDescriptor") || d.has("CharProcs")));
             if is_font && !matches!(st, b"CIDFontType0" | b"CIDFontType2") {
                 fonts.push(*n);
             }
@@ -44,12 +48,20 @@ pub fn fix_fonts(ctx: &mut Ctx) {
                 set_key(ctx, n, "Type", Object::name("Font"));
             }
             if d.name("Subtype") != Some(b"Type3") && d.name("BaseFont").is_none() {
-                let fname = resolve_dict_owned(ctx, d.get("FontDescriptor")).and_then(|f| f.name("FontName").map(|x| x.to_vec())).unwrap_or_else(|| format!("Font{n}").into_bytes());
+                let fname = resolve_dict_owned(ctx, d.get("FontDescriptor"))
+                    .and_then(|f| f.name("FontName").map(|x| x.to_vec()))
+                    .unwrap_or_else(|| format!("Font{n}").into_bytes());
                 set_key(ctx, n, "BaseFont", Object::Name(fname));
             }
         }
-        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
-        let used: BTreeSet<Vec<u8>> = ctx.font_usage.get(&n).map(|s| s.iter().cloned().collect()).unwrap_or_default();
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
+        let used: BTreeSet<Vec<u8>> = ctx
+            .font_usage
+            .get(&n)
+            .map(|s| s.iter().cloned().collect())
+            .unwrap_or_default();
         match d.name("Subtype").unwrap_or(b"") {
             b"Type3" => fix_type3(ctx, n, d, &used),
             b"Type0" => fix_type0(ctx, n, d, &used),
@@ -70,33 +82,44 @@ fn unshare(ctx: &mut Ctx, fonts: &[ObjNum]) {
     let mut seen_desc: HashSet<ObjNum> = HashSet::new();
     let mut seen_fd: HashSet<ObjNum> = HashSet::new();
     for &n in fonts {
-        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
         let mut targets = vec![n];
-        if d.name("Subtype") == Some(b"Type0") {
-            if let Some(Object::Array(a)) = d.get("DescendantFonts").map(|o| ctx.doc.resolve(o).clone()) {
-                if let Some(Object::Ref(r)) = a.first() {
-                    let r = *r;
-                    if !seen_desc.insert(r) {
-                        if let Some(copy) = ctx.doc.get(r).cloned() {
-                            let c = ctx.doc.add(copy);
-                            set_key(ctx, n, "DescendantFonts", Object::Array(vec![Object::Ref(c)]));
-                            targets.push(c);
-                        }
-                    } else {
-                        targets.push(r);
-                    }
+        if d.name("Subtype") == Some(b"Type0")
+            && let Some(Object::Array(a)) =
+                d.get("DescendantFonts").map(|o| ctx.doc.resolve(o).clone())
+            && let Some(Object::Ref(r)) = a.first()
+        {
+            let r = *r;
+            if !seen_desc.insert(r) {
+                if let Some(copy) = ctx.doc.get(r).cloned() {
+                    let c = ctx.doc.add(copy);
+                    set_key(
+                        ctx,
+                        n,
+                        "DescendantFonts",
+                        Object::Array(vec![Object::Ref(c)]),
+                    );
+                    targets.push(c);
                 }
+            } else {
+                targets.push(r);
             }
         }
         for t in targets {
-            let fd = ctx.doc.get(t).and_then(|o| o.as_dict()).and_then(|x| x.get("FontDescriptor")).cloned();
-            if let Some(Object::Ref(r)) = fd {
-                if !seen_fd.insert(r) {
-                    if let Some(copy) = ctx.doc.get(r).cloned() {
-                        let c = ctx.doc.add(copy);
-                        set_key(ctx, t, "FontDescriptor", Object::Ref(c));
-                    }
-                }
+            let fd = ctx
+                .doc
+                .get(t)
+                .and_then(|o| o.as_dict())
+                .and_then(|x| x.get("FontDescriptor"))
+                .cloned();
+            if let Some(Object::Ref(r)) = fd
+                && !seen_fd.insert(r)
+                && let Some(copy) = ctx.doc.get(r).cloned()
+            {
+                let c = ctx.doc.add(copy);
+                set_key(ctx, t, "FontDescriptor", Object::Ref(c));
             }
         }
     }
@@ -113,7 +136,12 @@ fn stream_bytes(ctx: &Ctx, o: Option<&Object>) -> Option<Vec<u8>> {
 
 /// Make the FontDescriptor an indirect object and return its number.
 fn descriptor_num(ctx: &mut Ctx, font: ObjNum) -> ObjNum {
-    let fd = ctx.doc.get(font).and_then(|o| o.as_dict()).and_then(|d| d.get("FontDescriptor")).cloned();
+    let fd = ctx
+        .doc
+        .get(font)
+        .and_then(|o| o.as_dict())
+        .and_then(|d| d.get("FontDescriptor"))
+        .cloned();
     match fd {
         Some(Object::Ref(r)) if ctx.doc.get(r).and_then(|o| o.as_dict()).is_some() => {
             ctx.claimed_descriptors.insert(r);
@@ -126,7 +154,9 @@ fn descriptor_num(ctx: &mut Ctx, font: ObjNum) -> ObjNum {
             r
         }
         _ => {
-            let r = ctx.doc.add(Object::Dict(crate::dict! { "Type" => Object::name("FontDescriptor") }));
+            let r = ctx.doc.add(Object::Dict(
+                crate::dict! { "Type" => Object::name("FontDescriptor") },
+            ));
             set_key(ctx, font, "FontDescriptor", Object::Ref(r));
             r
         }
@@ -140,46 +170,76 @@ fn set_key(ctx: &mut Ctx, n: ObjNum, k: &str, v: Object) {
 }
 
 fn remove_key(ctx: &mut Ctx, n: ObjNum, k: &str) -> bool {
-    ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()).and_then(|d| d.remove(k)).is_some()
+    ctx.doc
+        .get_mut(n)
+        .and_then(|o| o.as_dict_mut())
+        .and_then(|d| d.remove(k))
+        .is_some()
 }
 
 fn font_name(d: &Dict) -> String {
-    d.name("BaseFont").map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_else(|| "Unnamed".into())
+    d.name("BaseFont")
+        .map(|n| String::from_utf8_lossy(n).into_owned())
+        .unwrap_or_else(|| "Unnamed".into())
 }
 
 fn flags_of(fd: Option<&Dict>) -> i64 {
-    fd.and_then(|d| d.get("Flags")).and_then(|o| o.as_i64()).unwrap_or(0)
+    fd.and_then(|d| d.get("Flags"))
+        .and_then(|o| o.as_i64())
+        .unwrap_or(0)
 }
 
 /// Widths array lookup.
 fn pdf_width(ctx: &Ctx, d: &Dict, fd: Option<&Dict>, code: u8) -> Option<f64> {
-    let first = d.get("FirstChar").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_i64())?;
-    let w = d.get("Widths").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_array())?;
+    let first = d
+        .get("FirstChar")
+        .map(|o| ctx.doc.resolve(o))
+        .and_then(|o| o.as_i64())?;
+    let w = d
+        .get("Widths")
+        .map(|o| ctx.doc.resolve(o))
+        .and_then(|o| o.as_array())?;
     let i = code as i64 - first;
     if i >= 0 && (i as usize) < w.len() {
         return ctx.doc.resolve(&w[i as usize]).as_f64();
     }
-    fd.and_then(|f| f.get("MissingWidth")).and_then(|o| ctx.doc.resolve(o).as_f64()).or(Some(0.0))
+    fd.and_then(|f| f.get("MissingWidth"))
+        .and_then(|o| ctx.doc.resolve(o).as_f64())
+        .or(Some(0.0))
 }
 
 fn has_widths(ctx: &Ctx, d: &Dict) -> bool {
-    d.get("Widths").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_array()).is_some_and(|a| !a.is_empty()) && d.has("FirstChar")
+    d.get("Widths")
+        .map(|o| ctx.doc.resolve(o))
+        .and_then(|o| o.as_array())
+        .is_some_and(|a| !a.is_empty())
+        && d.has("FirstChar")
 }
 
 fn pick_family(name: &str, flags: i64) -> (Family, bool, bool) {
     let lname = name.to_ascii_lowercase();
-    let bold = ["bold", "black", "heavy", "semibold", "demi"].iter().any(|k| lname.contains(k)) || flags & FLAG_FORCEBOLD != 0;
+    let bold = ["bold", "black", "heavy", "semibold", "demi"]
+        .iter()
+        .any(|k| lname.contains(k))
+        || flags & FLAG_FORCEBOLD != 0;
     let italic = lname.contains("italic") || lname.contains("oblique") || flags & FLAG_ITALIC != 0;
     let fam = if lname.contains("symbol") {
         Family::Symbol
     } else if lname.contains("dingbat") || lname.contains("wingding") || lname.contains("webding") {
         Family::Dingbats
-    } else if flags & FLAG_FIXED != 0 || ["courier", "mono", "consol", "typewriter", "lucidaconsole"].iter().any(|k| lname.contains(k)) {
-        Family::Mono
-    } else if flags & FLAG_SERIF != 0
-        || ["times", "roman", "serif", "georgia", "garamond", "book", "century", "cambria", "palatino", "minion", "bodoni"]
+    } else if flags & FLAG_FIXED != 0
+        || ["courier", "mono", "consol", "typewriter", "lucidaconsole"]
             .iter()
             .any(|k| lname.contains(k))
+    {
+        Family::Mono
+    } else if flags & FLAG_SERIF != 0
+        || [
+            "times", "roman", "serif", "georgia", "garamond", "book", "century", "cambria",
+            "palatino", "minion", "bodoni",
+        ]
+        .iter()
+        .any(|k| lname.contains(k))
             && !lname.contains("sans")
     {
         Family::Serif
@@ -190,10 +250,10 @@ fn pick_family(name: &str, flags: i64) -> (Family, bool, bool) {
 }
 
 fn substitute(ctx: &Ctx, name: &str, flags: i64) -> Option<FontProgram> {
-    if let Some(p) = subst::find_named(name, &ctx.opts.font_dirs, ctx.opts.system_fonts) {
-        if p.tt().is_some_and(|t| t.has_glyf()) {
-            return Some(p);
-        }
+    if let Some(p) = subst::find_named(name, &ctx.opts.font_dirs, ctx.opts.system_fonts)
+        && p.tt().is_some_and(|t| t.has_glyf())
+    {
+        return Some(p);
     }
     let (fam, bold, italic) = match std14_name(name) {
         Some(s) => {
@@ -242,7 +302,9 @@ fn fix_simple(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let fd = resolve_dict_owned(ctx, d.get("FontDescriptor"));
     let name = font_name(&d);
     let codes = simple_codes(used);
-    let ff2 = fd.as_ref().and_then(|f| stream_bytes(ctx, f.get("FontFile2")));
+    let ff2 = fd
+        .as_ref()
+        .and_then(|f| stream_bytes(ctx, f.get("FontFile2")));
     let ff1 = fd.as_ref().map(|f| f.has("FontFile")).unwrap_or(false);
     let ff3 = fd.as_ref().map(|f| f.has("FontFile3")).unwrap_or(false);
     if let Some(prog) = ff2 {
@@ -250,7 +312,9 @@ fn fix_simple(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
             rebuild_truetype(ctx, n, &d, fd.as_ref(), &prog, &codes, &name, false);
             return;
         }
-        ctx.warn(format!("font {name}: embedded TrueType program unusable, substituted"));
+        ctx.warn(format!(
+            "font {name}: embedded TrueType program unusable, substituted"
+        ));
     } else if ff1 || ff3 {
         // Type 1 / CFF embedded programs
         type1::fix_embedded_simple(ctx, n, &d, fd.as_ref(), &codes);
@@ -259,19 +323,32 @@ fn fix_simple(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     // not embedded: substitute
     let flags = flags_of(fd.as_ref());
     let Some(prog) = substitute(ctx, &name, flags) else {
-        ctx.warn(format!("font {name}: not embedded and no substitute available"));
+        ctx.warn(format!(
+            "font {name}: not embedded and no substitute available"
+        ));
         return;
     };
     let data = prog.data.clone();
     rebuild_truetype(ctx, n, &d, fd.as_ref(), &data, &codes, &name, true);
     ctx.fix("embedded missing font (substitute)");
     ctx.report.warnings.retain(|_| true);
-    let w = format!("font {name} was not embedded; embedded {} in its place", prog.origin);
+    let w = format!(
+        "font {name} was not embedded; embedded {} in its place",
+        prog.origin
+    );
     ctx.warn(w);
 }
 
 /// Glyph for a code in an embedded TrueType program (viewer resolution rules).
-fn tt_glyph(tt: &TtFont, cms: &[truetype::CmapSub], post: &std::collections::HashMap<String, u16>, enc: &SimpleEncoding, symbolic: bool, has_enc: bool, code: u8) -> Option<u16> {
+fn tt_glyph(
+    tt: &TtFont,
+    cms: &[truetype::CmapSub],
+    post: &std::collections::HashMap<String, u16>,
+    enc: &SimpleEncoding,
+    symbolic: bool,
+    has_enc: bool,
+    code: u8,
+) -> Option<u16> {
     let get = |p: u16, e: u16| cms.iter().find(|c| c.platform == p && c.encoding == e);
     let valid = |g: u16| g != 0 && g < tt.num_glyphs;
     let c31 = get(3, 1).or_else(|| get(3, 10));
@@ -280,88 +357,82 @@ fn tt_glyph(tt: &TtFont, cms: &[truetype::CmapSub], post: &std::collections::Has
     let name = enc.get(code);
     // "g123" / "glyph123" / "gid123": glyph index written as a name
     if let Some(nm) = name {
-        let digits = nm.strip_prefix("glyph").or_else(|| nm.strip_prefix("gid")).or_else(|| nm.strip_prefix('g'));
-        if let Some(dg) = digits {
-            if !dg.is_empty() && dg.bytes().all(|b| b.is_ascii_digit()) && post.get(nm).is_none() {
-                if let Ok(g) = dg.parse::<u16>() {
-                    if valid(g) {
-                        return Some(g);
-                    }
-                }
-            }
+        let digits = nm
+            .strip_prefix("glyph")
+            .or_else(|| nm.strip_prefix("gid"))
+            .or_else(|| nm.strip_prefix('g'));
+        if let Some(dg) = digits
+            && !dg.is_empty()
+            && dg.bytes().all(|b| b.is_ascii_digit())
+            && post.get(nm).is_none()
+            && let Ok(g) = dg.parse::<u16>()
+            && valid(g)
+        {
+            return Some(g);
         }
     }
     if !symbolic || (has_enc && c31.is_some() && c30.is_none()) {
-        if let (Some(c), Some(nm)) = (c31, name) {
-            if let Some(u) = glyph_unicode(nm) {
-                if let Some(&g) = c.map.get(&u) {
-                    if valid(g) {
-                        return Some(g);
-                    }
-                }
-            }
+        if let (Some(c), Some(nm)) = (c31, name)
+            && let Some(u) = glyph_unicode(nm)
+            && let Some(&g) = c.map.get(&u)
+            && valid(g)
+        {
+            return Some(g);
         }
-        if let (Some(c), Some(nm)) = (c10, name) {
-            if let Some(mc) = encoding::mac_roman_code(nm) {
-                if let Some(&g) = c.map.get(&(mc as u32)) {
-                    if valid(g) {
-                        return Some(g);
-                    }
-                }
-            }
+        if let (Some(c), Some(nm)) = (c10, name)
+            && let Some(mc) = encoding::mac_roman_code(nm)
+            && let Some(&g) = c.map.get(&(mc as u32))
+            && valid(g)
+        {
+            return Some(g);
         }
-        if let Some(nm) = name {
-            if let Some(&g) = post.get(nm) {
-                if valid(g) {
-                    return Some(g);
-                }
-            }
+        if let Some(nm) = name
+            && let Some(&g) = post.get(nm)
+            && valid(g)
+        {
+            return Some(g);
         }
     }
     if let Some(c) = c30 {
         for base in [0u32, 0xF000, 0xF100, 0xF200] {
-            if let Some(&g) = c.map.get(&(base + code as u32)) {
-                if valid(g) {
-                    return Some(g);
-                }
-            }
-        }
-    }
-    if let Some(c) = c10 {
-        if let Some(&g) = c.map.get(&(code as u32)) {
-            if valid(g) {
+            if let Some(&g) = c.map.get(&(base + code as u32))
+                && valid(g)
+            {
                 return Some(g);
             }
         }
+    }
+    if let Some(c) = c10
+        && let Some(&g) = c.map.get(&(code as u32))
+        && valid(g)
+    {
+        return Some(g);
     }
     if let Some(c) = c31 {
         // symbolic font without (3,0): try unicode via name, then code
-        if let Some(u) = name.and_then(glyph_unicode) {
-            if let Some(&g) = c.map.get(&u) {
-                if valid(g) {
-                    return Some(g);
-                }
-            }
+        if let Some(u) = name.and_then(glyph_unicode)
+            && let Some(&g) = c.map.get(&u)
+            && valid(g)
+        {
+            return Some(g);
         }
-        if let Some(&g) = c.map.get(&(code as u32)) {
-            if valid(g) {
-                return Some(g);
-            }
-        }
-    }
-    if let Some(c) = cms.first() {
-        if let Some(&g) = c.map.get(&(code as u32)) {
-            if valid(g) {
-                return Some(g);
-            }
+        if let Some(&g) = c.map.get(&(code as u32))
+            && valid(g)
+        {
+            return Some(g);
         }
     }
-    if let Some(nm) = name {
-        if let Some(&g) = post.get(nm) {
-            if valid(g) {
-                return Some(g);
-            }
-        }
+    if let Some(c) = cms.first()
+        && let Some(&g) = c.map.get(&(code as u32))
+        && valid(g)
+    {
+        return Some(g);
+    }
+    if let Some(nm) = name
+        && let Some(&g) = post.get(nm)
+        && valid(g)
+    {
+        return Some(g);
     }
     if cms.is_empty() && valid(code as u16) {
         return Some(code as u16);
@@ -370,8 +441,19 @@ fn tt_glyph(tt: &TtFont, cms: &[truetype::CmapSub], post: &std::collections::Has
 }
 
 #[allow(clippy::too_many_arguments)]
-fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog: &[u8], codes: &BTreeSet<u8>, name: &str, substituted: bool) {
-    let Some(tt) = TtFont::parse(prog) else { return };
+fn rebuild_truetype(
+    ctx: &mut Ctx,
+    n: ObjNum,
+    d: &Dict,
+    fd: Option<&Dict>,
+    prog: &[u8],
+    codes: &BTreeSet<u8>,
+    name: &str,
+    substituted: bool,
+) {
+    let Some(tt) = TtFont::parse(prog) else {
+        return;
+    };
     let flags = flags_of(fd);
     let symbolic = flags & FLAG_SYMBOLIC != 0 && flags & FLAG_NONSYMBOLIC == 0;
     let std = std14_name(name);
@@ -387,8 +469,12 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
     // codes to carry: used codes plus every code in the Widths range
     let mut all: BTreeSet<u8> = codes.clone();
     if let (Some(first), Some(w)) = (
-        d.get("FirstChar").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_i64()),
-        d.get("Widths").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_array()),
+        d.get("FirstChar")
+            .map(|o| ctx.doc.resolve(o))
+            .and_then(|o| o.as_i64()),
+        d.get("Widths")
+            .map(|o| ctx.doc.resolve(o))
+            .and_then(|o| o.as_array()),
     ) {
         for i in 0..w.len() {
             let c = first + i as i64;
@@ -400,9 +486,14 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
     // reverse Unicode cmap of the source program: glyph -> character
     let rev: std::collections::HashMap<u16, u32> = {
         let mut m = std::collections::HashMap::new();
-        if let Some(c) = cms.iter().find(|c| c.platform == 3 && (c.encoding == 1 || c.encoding == 10)) {
+        if let Some(c) = cms
+            .iter()
+            .find(|c| c.platform == 3 && (c.encoding == 1 || c.encoding == 10))
+        {
             for (&u, &g) in &c.map {
-                m.entry(g).and_modify(|x: &mut u32| *x = (*x).min(u)).or_insert(u);
+                m.entry(g)
+                    .and_modify(|x: &mut u32| *x = (*x).min(u))
+                    .or_insert(u);
             }
         }
         m
@@ -414,18 +505,28 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
         let text: Option<String> = tounicode
             .as_ref()
             .and_then(|t| t.bf.get(&(c as u32)).cloned())
-            .or_else(|| enc.get(c).and_then(glyph_unicode).and_then(char::from_u32).map(|ch| ch.to_string()));
-        let gid = if substituted {
-            let u = text.as_ref().and_then(|t| t.chars().next()).map(|ch| ch as u32).or_else(|| {
-                if std == Some("Symbol") || std == Some("ZapfDingbats") {
-                    None
-                } else if symbolic && !has_enc {
-                    Some(c as u32)
-                } else {
-                    None
-                }
+            .or_else(|| {
+                enc.get(c)
+                    .and_then(glyph_unicode)
+                    .and_then(char::from_u32)
+                    .map(|ch| ch.to_string())
             });
-            u.and_then(|u| ucmap.as_ref().and_then(|m| m.get(&u).copied())).filter(|&g| g != 0)
+        let gid = if substituted {
+            let u = text
+                .as_ref()
+                .and_then(|t| t.chars().next())
+                .map(|ch| ch as u32)
+                .or_else(|| {
+                    if std == Some("Symbol") || std == Some("ZapfDingbats") {
+                        None
+                    } else if symbolic && !has_enc {
+                        Some(c as u32)
+                    } else {
+                        None
+                    }
+                });
+            u.and_then(|u| ucmap.as_ref().and_then(|m| m.get(&u).copied()))
+                .filter(|&g| g != 0)
         } else {
             tt_glyph(&tt, &cms, &post, &enc, symbolic, has_enc, c)
         };
@@ -439,14 +540,27 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
         } else if let Some(g) = gid {
             tt.width1000(g)
         } else {
-            fd.and_then(|f| f.get("MissingWidth")).and_then(|o| ctx.doc.resolve(o).as_f64()).unwrap_or(0.0)
+            fd.and_then(|f| f.get("MissingWidth"))
+                .and_then(|o| ctx.doc.resolve(o).as_f64())
+                .unwrap_or(0.0)
         };
-        let text = text.or_else(|| gid.and_then(|g| rev.get(&g)).and_then(|&u| char::from_u32(u)).map(|ch| ch.to_string()));
+        let text = text.or_else(|| {
+            gid.and_then(|g| rev.get(&g))
+                .and_then(|&u| char::from_u32(u))
+                .map(|ch| ch.to_string())
+        });
         if let Some(t) = &text {
             uni.push((c as u32, 1, t.clone()));
-            ctx.unicode_hints.entry(n).or_default().insert(c as u32, t.clone());
+            ctx.unicode_hints
+                .entry(n)
+                .or_default()
+                .insert(c as u32, t.clone());
         }
-        wants.push(Want { key: c as u32, gid, width });
+        wants.push(Want {
+            key: c as u32,
+            gid,
+            width,
+        });
     }
     if missing > 0 {
         ctx.fix("mapped missing glyphs to blank glyphs");
@@ -463,8 +577,16 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
     };
     let mut warr = Vec::new();
     for c in first..=last {
-        let w = wants.iter().find(|x| x.key == c as u32).map(|x| x.width).unwrap_or(0.0);
-        warr.push(if w.fract() == 0.0 { Object::Int(w as i64) } else { Object::Real(w) });
+        let w = wants
+            .iter()
+            .find(|x| x.key == c as u32)
+            .map(|x| x.width)
+            .unwrap_or(0.0);
+        warr.push(if w.fract() == 0.0 {
+            Object::Int(w as i64)
+        } else {
+            Object::Real(w)
+        });
     }
     let mut s = Stream::default();
     filters::set_stream_data(&mut s, &rb.font, &[]);
@@ -493,13 +615,31 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
     let upem = tt.upem as f64;
     let head = tt.table(b"head").unwrap_or(&[]);
     let sc = |v: i16| (v as f64 * 1000.0 / upem).round() as i64;
-    let bbox: Vec<Object> = (0..4).map(|i| Object::Int(sc(truetype::i16_at(head, 36 + i * 2).unwrap_or(0)))).collect();
+    let bbox: Vec<Object> = (0..4)
+        .map(|i| Object::Int(sc(truetype::i16_at(head, 36 + i * 2).unwrap_or(0))))
+        .collect();
     let os2 = tt.table(b"OS/2");
     let hhea = tt.table(b"hhea");
-    let ascent = os2.and_then(|t| truetype::i16_at(t, 68)).or_else(|| hhea.and_then(|h| truetype::i16_at(h, 4))).map(sc).unwrap_or(800);
-    let descent = os2.and_then(|t| truetype::i16_at(t, 70)).or_else(|| hhea.and_then(|h| truetype::i16_at(h, 6))).map(sc).unwrap_or(-200);
-    let cap = os2.filter(|t| t.len() >= 90).and_then(|t| truetype::i16_at(t, 88)).map(sc).unwrap_or(700);
-    let italic_angle = tt.table(b"post").and_then(|p| truetype::u32_at(p, 4)).map(|v| (v as i32) as f64 / 65536.0).unwrap_or(0.0);
+    let ascent = os2
+        .and_then(|t| truetype::i16_at(t, 68))
+        .or_else(|| hhea.and_then(|h| truetype::i16_at(h, 4)))
+        .map(sc)
+        .unwrap_or(800);
+    let descent = os2
+        .and_then(|t| truetype::i16_at(t, 70))
+        .or_else(|| hhea.and_then(|h| truetype::i16_at(h, 6)))
+        .map(sc)
+        .unwrap_or(-200);
+    let cap = os2
+        .filter(|t| t.len() >= 90)
+        .and_then(|t| truetype::i16_at(t, 88))
+        .map(sc)
+        .unwrap_or(700);
+    let italic_angle = tt
+        .table(b"post")
+        .and_then(|p| truetype::u32_at(p, 4))
+        .map(|v| (v as i32) as f64 / 65536.0)
+        .unwrap_or(0.0);
     let fdd = ctx.doc.get_mut(fdn).and_then(|o| o.as_dict_mut()).unwrap();
     fdd.set("Type", Object::name("FontDescriptor"));
     fdd.set("FontName", Object::Name(base.into_bytes()));
@@ -535,7 +675,11 @@ fn fix_type3(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let codes = simple_codes(used);
     let enc = resolve_dict_owned(ctx, d.get("Encoding")).unwrap_or_default();
     let mut names: [Option<Vec<u8>>; 256] = std::array::from_fn(|_| None);
-    if let Some(diffs) = enc.get("Differences").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().cloned()) {
+    if let Some(diffs) = enc
+        .get("Differences")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_array().cloned())
+    {
         let mut code = 0i64;
         for o in diffs {
             match ctx.doc.resolve(&o) {
@@ -556,7 +700,9 @@ fn fix_type3(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let mut changed = false;
     for c in codes {
         let nm = names[c as usize].clone();
-        let present = nm.as_ref().is_some_and(|nm| cp.get(std::str::from_utf8(nm).unwrap_or("")).is_some());
+        let present = nm
+            .as_ref()
+            .is_some_and(|nm| cp.get(std::str::from_utf8(nm).unwrap_or("")).is_some());
         if present {
             continue;
         }
@@ -584,7 +730,11 @@ fn fix_type3(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     }
     if !new_diffs.is_empty() {
         let mut enc2 = enc.clone();
-        let mut diffs = enc2.get("Differences").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().cloned()).unwrap_or_default();
+        let mut diffs = enc2
+            .get("Differences")
+            .map(|o| ctx.doc.resolve(o).clone())
+            .and_then(|o| o.as_array().cloned())
+            .unwrap_or_default();
         for (c, nm) in new_diffs {
             diffs.push(Object::Int(c as i64));
             diffs.push(Object::Name(nm));
@@ -603,7 +753,10 @@ fn fix_type3(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
 // --------------------------------------------------------------- Type 0
 
 fn cid_widths(ctx: &Ctx, desc: &Dict) -> (f64, BTreeMap<u32, f64>) {
-    let dw = desc.get("DW").and_then(|o| ctx.doc.resolve(o).as_f64()).unwrap_or(1000.0);
+    let dw = desc
+        .get("DW")
+        .and_then(|o| ctx.doc.resolve(o).as_f64())
+        .unwrap_or(1000.0);
     let mut m = BTreeMap::new();
     if let Some(Object::Array(w)) = desc.get("W").map(|o| ctx.doc.resolve(o).clone()) {
         let mut i = 0;
@@ -620,7 +773,10 @@ fn cid_widths(ctx: &Ctx, desc: &Dict) -> (f64, BTreeMap<u32, f64>) {
                 }
                 Some(o) => {
                     let last = o.as_i64().unwrap_or(first);
-                    let v = w.get(i + 2).and_then(|x| ctx.doc.resolve(x).as_f64()).unwrap_or(dw);
+                    let v = w
+                        .get(i + 2)
+                        .and_then(|x| ctx.doc.resolve(x).as_f64())
+                        .unwrap_or(dw);
                     if last >= first && last - first < 70000 {
                         for c in first..=last {
                             m.insert(c.max(0) as u32, v);
@@ -637,12 +793,20 @@ fn cid_widths(ctx: &Ctx, desc: &Dict) -> (f64, BTreeMap<u32, f64>) {
 
 fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let name = font_name(&d);
-    let desc_obj = d.get("DescendantFonts").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().and_then(|a| a.first().cloned()));
+    let desc_obj = d
+        .get("DescendantFonts")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_array().and_then(|a| a.first().cloned()));
     let desc_num = match desc_obj {
         Some(Object::Ref(r)) => r,
         Some(Object::Dict(dd)) => {
             let r = ctx.doc.add(Object::Dict(dd));
-            set_key(ctx, n, "DescendantFonts", Object::Array(vec![Object::Ref(r)]));
+            set_key(
+                ctx,
+                n,
+                "DescendantFonts",
+                Object::Array(vec![Object::Ref(r)]),
+            );
             r
         }
         _ => {
@@ -650,14 +814,29 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
             return;
         }
     };
-    if !matches!(ctx.doc.get(n).and_then(|o| o.as_dict()).and_then(|x| x.get("DescendantFonts")), Some(Object::Array(_))) {
-        set_key(ctx, n, "DescendantFonts", Object::Array(vec![Object::Ref(desc_num)]));
+    if !matches!(
+        ctx.doc
+            .get(n)
+            .and_then(|o| o.as_dict())
+            .and_then(|x| x.get("DescendantFonts")),
+        Some(Object::Array(_))
+    ) {
+        set_key(
+            ctx,
+            n,
+            "DescendantFonts",
+            Object::Array(vec![Object::Ref(desc_num)]),
+        );
     }
-    let Some(desc) = ctx.doc.get(desc_num).and_then(|o| o.as_dict()).cloned() else { return };
+    let Some(desc) = ctx.doc.get(desc_num).and_then(|o| o.as_dict()).cloned() else {
+        return;
+    };
     // CMap
     let cmap = match d.get("Encoding").map(|o| ctx.doc.resolve(o).clone()) {
         Some(Object::Name(nm)) if nm.starts_with(b"Identity") => CMap::identity(),
-        Some(Object::Stream(s)) => filters::decode_full(&s).map(|b| CMap::parse(&b)).unwrap_or_else(CMap::identity),
+        Some(Object::Stream(s)) => filters::decode_full(&s)
+            .map(|b| CMap::parse(&b))
+            .unwrap_or_else(CMap::identity),
         Some(Object::Name(_)) => {
             // predefined CMap other than Identity: codes are split, CIDs unknown
             let mut c = CMap::identity();
@@ -671,12 +850,16 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let mut cid_text: BTreeMap<u32, String> = BTreeMap::new();
     let tounicode = existing_tounicode(ctx, &d);
     let (dw0, wmap0) = cid_widths(ctx, &desc);
-    let mut drop = crate::textfix::DropSet { codes: Default::default(), cmap: Some(cmap.clone()) };
+    let mut drop = crate::textfix::DropSet {
+        codes: Default::default(),
+        cmap: Some(cmap.clone()),
+    };
     for s in used {
         for (code, nb) in cmap.codes(s) {
             if cmap.cid(code, nb) == Some(0) {
                 // CID 0 is .notdef by definition: the character must go
-                drop.codes.insert((code, nb), wmap0.get(&0).copied().unwrap_or(dw0));
+                drop.codes
+                    .insert((code, nb), wmap0.get(&0).copied().unwrap_or(dw0));
                 continue;
             }
             if let Some(cid) = cmap.cid(code, nb) {
@@ -691,33 +874,71 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
         ctx.drops.insert(n, drop);
     }
     // CIDSystemInfo must agree with the CMap (unless Identity)
-    let cmap_ro: Option<(Vec<u8>, Vec<u8>)> = match d.get("Encoding").map(|o| ctx.doc.resolve(o).clone()) {
-        Some(Object::Stream(s)) => s.dict.get("CIDSystemInfo").and_then(|o| ctx.doc.resolve_dict(o)).and_then(|c| {
-            Some((c.get("Registry")?.as_string()?.to_vec(), c.get("Ordering")?.as_string()?.to_vec()))
-        }),
-        Some(Object::Name(nm)) if !nm.starts_with(b"Identity") => {
-            let s = String::from_utf8_lossy(&nm).into_owned();
-            let ord = if s.starts_with("UniJIS") || s.contains("RKSJ") || s.starts_with("90") || s.starts_with("83pv") || s.starts_with("Add") || s.starts_with("EUC") || s.starts_with("Ext") || s == "H" || s == "V" {
-                "Japan1"
-            } else if s.starts_with("UniGB") || s.starts_with("GB") {
-                "GB1"
-            } else if s.starts_with("UniCNS") || s.starts_with("B5") || s.starts_with("ETen") || s.starts_with("HKscs") || s.starts_with("CNS") {
-                "CNS1"
-            } else if s.starts_with("UniKS") || s.starts_with("KSC") {
-                "Korea1"
-            } else {
-                ""
-            };
-            if ord.is_empty() { None } else { Some((b"Adobe".to_vec(), ord.as_bytes().to_vec())) }
-        }
-        _ => None,
-    };
+    let cmap_ro: Option<(Vec<u8>, Vec<u8>)> =
+        match d.get("Encoding").map(|o| ctx.doc.resolve(o).clone()) {
+            Some(Object::Stream(s)) => s
+                .dict
+                .get("CIDSystemInfo")
+                .and_then(|o| ctx.doc.resolve_dict(o))
+                .and_then(|c| {
+                    Some((
+                        c.get("Registry")?.as_string()?.to_vec(),
+                        c.get("Ordering")?.as_string()?.to_vec(),
+                    ))
+                }),
+            Some(Object::Name(nm)) if !nm.starts_with(b"Identity") => {
+                let s = String::from_utf8_lossy(&nm).into_owned();
+                let ord = if s.starts_with("UniJIS")
+                    || s.contains("RKSJ")
+                    || s.starts_with("90")
+                    || s.starts_with("83pv")
+                    || s.starts_with("Add")
+                    || s.starts_with("EUC")
+                    || s.starts_with("Ext")
+                    || s == "H"
+                    || s == "V"
+                {
+                    "Japan1"
+                } else if s.starts_with("UniGB") || s.starts_with("GB") {
+                    "GB1"
+                } else if s.starts_with("UniCNS")
+                    || s.starts_with("B5")
+                    || s.starts_with("ETen")
+                    || s.starts_with("HKscs")
+                    || s.starts_with("CNS")
+                {
+                    "CNS1"
+                } else if s.starts_with("UniKS") || s.starts_with("KSC") {
+                    "Korea1"
+                } else {
+                    ""
+                };
+                if ord.is_empty() {
+                    None
+                } else {
+                    Some((b"Adobe".to_vec(), ord.as_bytes().to_vec()))
+                }
+            }
+            _ => None,
+        };
     if let Some((reg, ord)) = cmap_ro {
-        let cur = desc.get("CIDSystemInfo").and_then(|o| ctx.doc.resolve_dict(o)).cloned().unwrap_or_default();
-        let same = cur.get("Registry").and_then(|o| o.as_string()) == Some(&reg[..]) && cur.get("Ordering").and_then(|o| o.as_string()) == Some(&ord[..]);
+        let cur = desc
+            .get("CIDSystemInfo")
+            .and_then(|o| ctx.doc.resolve_dict(o))
+            .cloned()
+            .unwrap_or_default();
+        let same = cur.get("Registry").and_then(|o| o.as_string()) == Some(&reg[..])
+            && cur.get("Ordering").and_then(|o| o.as_string()) == Some(&ord[..]);
         if !same {
             let sup = cur.get("Supplement").and_then(|o| o.as_i64()).unwrap_or(0);
-            set_key(ctx, desc_num, "CIDSystemInfo", Object::Dict(crate::dict! { "Registry" => Object::String(reg), "Ordering" => Object::String(ord), "Supplement" => sup }));
+            set_key(
+                ctx,
+                desc_num,
+                "CIDSystemInfo",
+                Object::Dict(
+                    crate::dict! { "Registry" => Object::String(reg), "Ordering" => Object::String(ord), "Supplement" => sup },
+                ),
+            );
             ctx.fix("matched CIDSystemInfo to the CMap");
         }
     }
@@ -725,7 +946,12 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     if ctx.opts.part != 1 && remove_key(ctx, fdn, "CIDSet") {
         ctx.fix("removed CIDSet");
     }
-    let fd = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned().unwrap_or_default();
+    let fd = ctx
+        .doc
+        .get(fdn)
+        .and_then(|o| o.as_dict())
+        .cloned()
+        .unwrap_or_default();
     let sub = desc.name("Subtype").unwrap_or(b"").to_vec();
     let (dw, wmap) = cid_widths(ctx, &desc);
     let width_of = |cid: u32| wmap.get(&cid).copied().unwrap_or(dw);
@@ -734,7 +960,8 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
             set_key(ctx, desc_num, "CIDToGIDMap", Object::name("Identity"));
             ctx.fix("added CIDToGIDMap Identity");
         }
-        let c2g: Option<Vec<u8>> = match desc.get("CIDToGIDMap").map(|o| ctx.doc.resolve(o).clone()) {
+        let c2g: Option<Vec<u8>> = match desc.get("CIDToGIDMap").map(|o| ctx.doc.resolve(o).clone())
+        {
             Some(Object::Stream(s)) => filters::decode_full(&s),
             _ => None,
         };
@@ -745,7 +972,10 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
             }
         };
         let prog = stream_bytes(ctx, fd.get("FontFile2"));
-        let parsed = prog.as_deref().and_then(TtFont::parse).filter(|t| t.has_glyf());
+        let parsed = prog
+            .as_deref()
+            .and_then(TtFont::parse)
+            .filter(|t| t.has_glyf());
         if let Some(tt) = parsed {
             // check widths and missing glyphs for used CIDs
             let mut bad = false;
@@ -763,17 +993,31 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
                 .iter()
                 .map(|&cid| {
                     let g = gid_of(cid);
-                    Want { key: cid, gid: if g != 0 && g < tt.num_glyphs { Some(g) } else { None }, width: width_of(cid) }
+                    Want {
+                        key: cid,
+                        gid: if g != 0 && g < tt.num_glyphs {
+                            Some(g)
+                        } else {
+                            None
+                        },
+                        width: width_of(cid),
+                    }
                 })
                 .collect();
-            let Some(rb) = truetype::rebuild(&tt, &wants, false, false) else { return };
+            let Some(rb) = truetype::rebuild(&tt, &wants, false, false) else {
+                return;
+            };
             let maxcid = cids.iter().copied().max().unwrap_or(0).max(match &c2g {
                 Some(m) => (m.len() / 2) as u32,
                 None => tt.num_glyphs as u32,
             });
             let mut map = Vec::with_capacity((maxcid as usize + 1) * 2);
             for cid in 0..=maxcid {
-                map.extend_from_slice(&gid_of(cid).min(tt.num_glyphs.saturating_sub(1)).to_be_bytes());
+                map.extend_from_slice(
+                    &gid_of(cid)
+                        .min(tt.num_glyphs.saturating_sub(1))
+                        .to_be_bytes(),
+                );
             }
             for (cid, g) in &rb.map {
                 let i = *cid as usize * 2;
@@ -797,7 +1041,14 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     }
 }
 
-fn write_cid_font(ctx: &mut Ctx, desc_num: ObjNum, fdn: ObjNum, font: &[u8], map: &[u8], name: &str) {
+fn write_cid_font(
+    ctx: &mut Ctx,
+    desc_num: ObjNum,
+    fdn: ObjNum,
+    font: &[u8],
+    map: &[u8],
+    name: &str,
+) {
     let mut s = Stream::default();
     filters::set_stream_data(&mut s, font, &[]);
     s.dict.set("Length1", font.len() as i64);
@@ -816,13 +1067,28 @@ fn write_cid_font(ctx: &mut Ctx, desc_num: ObjNum, fdn: ObjNum, font: &[u8], map
         fdd.remove("FontFile3");
         fdd.remove("CIDSet");
         fdd.set("FontFile2", Object::Ref(ffn));
-        for (k, v) in [("Flags", 4i64), ("ItalicAngle", 0), ("Ascent", 800), ("Descent", -200), ("CapHeight", 700), ("StemV", 80)] {
+        for (k, v) in [
+            ("Flags", 4i64),
+            ("ItalicAngle", 0),
+            ("Ascent", 800),
+            ("Descent", -200),
+            ("CapHeight", 700),
+            ("StemV", 80),
+        ] {
             if !fdd.has(k) {
                 fdd.set(k, v);
             }
         }
         if !fdd.has("FontBBox") {
-            fdd.set("FontBBox", vec![Object::Int(0), Object::Int(-200), Object::Int(1000), Object::Int(800)]);
+            fdd.set(
+                "FontBBox",
+                vec![
+                    Object::Int(0),
+                    Object::Int(-200),
+                    Object::Int(1000),
+                    Object::Int(800),
+                ],
+            );
         }
     }
 }
@@ -838,10 +1104,17 @@ fn embed_cid_substitute(
     cid_text: &BTreeMap<u32, String>,
     width_of: &dyn Fn(u32) -> f64,
 ) {
-    let fd = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned().unwrap_or_default();
+    let fd = ctx
+        .doc
+        .get(fdn)
+        .and_then(|o| o.as_dict())
+        .cloned()
+        .unwrap_or_default();
     let flags = flags_of(Some(&fd));
     let Some(prog) = substitute(ctx, name, flags) else {
-        ctx.warn(format!("font {name}: CID font not embedded and no substitute"));
+        ctx.warn(format!(
+            "font {name}: CID font not embedded and no substitute"
+        ));
         return;
     };
     let Some(tt) = prog.tt() else { return };
@@ -850,17 +1123,28 @@ fn embed_cid_substitute(
     let wants: Vec<Want> = cids
         .iter()
         .map(|&cid| {
-            let g = cid_text.get(&cid).and_then(|t| t.chars().next()).and_then(|ch| ucm.get(&(ch as u32)).copied());
+            let g = cid_text
+                .get(&cid)
+                .and_then(|t| t.chars().next())
+                .and_then(|ch| ucm.get(&(ch as u32)).copied());
             if g.is_none() {
                 missing += 1;
             }
-            Want { key: cid, gid: g, width: width_of(cid) }
+            Want {
+                key: cid,
+                gid: g,
+                width: width_of(cid),
+            }
         })
         .collect();
     if missing > 0 && cid_text.is_empty() {
-        ctx.warn(format!("font {name}: CID font not embedded and has no ToUnicode map; glyphs left blank"));
+        ctx.warn(format!(
+            "font {name}: CID font not embedded and has no ToUnicode map; glyphs left blank"
+        ));
     }
-    let Some(rb) = truetype::rebuild(&tt, &wants, true, false) else { return };
+    let Some(rb) = truetype::rebuild(&tt, &wants, true, false) else {
+        return;
+    };
     let maxcid = cids.iter().copied().max().unwrap_or(0);
     let mut map = vec![0u8; (maxcid as usize + 1) * 2];
     for (cid, g) in &rb.map {
@@ -869,7 +1153,10 @@ fn embed_cid_substitute(
     }
     write_cid_font(ctx, desc_num, fdn, &rb.font, &map, name);
     ctx.fix("embedded missing CID font (substitute)");
-    ctx.warn(format!("font {name} was not embedded; embedded {} in its place", prog.origin));
+    ctx.warn(format!(
+        "font {name} was not embedded; embedded {} in its place",
+        prog.origin
+    ));
 }
 
 /// Used by Type1/CFF code paths: does any used code fall outside the glyph set?
@@ -884,38 +1171,69 @@ fn finalize_part1(ctx: &mut Ctx) {
         .doc
         .objects
         .iter()
-        .filter(|(_, o)| o.as_dict().is_some_and(|d| d.is_type("Font") && d.has("FontDescriptor")))
+        .filter(|(_, o)| {
+            o.as_dict()
+                .is_some_and(|d| d.is_type("Font") && d.has("FontDescriptor"))
+        })
         .map(|(k, _)| *k)
         .collect();
     for n in fonts {
-        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
-        let Some(Object::Ref(fdn)) = d.get("FontDescriptor").cloned() else { continue };
-        let Some(fd) = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
+        let Some(Object::Ref(fdn)) = d.get("FontDescriptor").cloned() else {
+            continue;
+        };
+        let Some(fd) = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
         let sub = d.name("Subtype").unwrap_or(b"").to_vec();
         match sub.as_slice() {
             b"Type1" | b"MMType1" => {
-                let names: Option<Vec<String>> = if let Some(p) = stream_bytes(ctx, fd.get("FontFile")) {
-                    let l1 = fd.get("FontFile").and_then(|o| ctx.doc.resolve(o).as_stream()).and_then(|s| s.dict.get("Length1")).and_then(|o| o.as_i64()).map(|v| v as usize);
-                    type1::Type1::parse(&p, l1).map(|t| t.glyph_names().into_iter().map(|s| s.to_string()).collect())
-                } else if let Some(p) = stream_bytes(ctx, fd.get("FontFile3")) {
-                    cff::Cff::parse(&p).filter(|c| !c.is_cid()).map(|c| (0..c.charset.len()).map(|g| c.sid_name(c.charset[g])).collect())
-                } else {
-                    None
-                };
+                let names: Option<Vec<String>> =
+                    if let Some(p) = stream_bytes(ctx, fd.get("FontFile")) {
+                        let l1 = fd
+                            .get("FontFile")
+                            .and_then(|o| ctx.doc.resolve(o).as_stream())
+                            .and_then(|s| s.dict.get("Length1"))
+                            .and_then(|o| o.as_i64())
+                            .map(|v| v as usize);
+                        type1::Type1::parse(&p, l1)
+                            .map(|t| t.glyph_names().into_iter().map(|s| s.to_string()).collect())
+                    } else if let Some(p) = stream_bytes(ctx, fd.get("FontFile3")) {
+                        cff::Cff::parse(&p).filter(|c| !c.is_cid()).map(|c| {
+                            (0..c.charset.len())
+                                .map(|g| c.sid_name(c.charset[g]))
+                                .collect()
+                        })
+                    } else {
+                        None
+                    };
                 if let Some(names) = names {
-                    let cs: String = names.iter().filter(|g| *g != ".notdef").map(|g| format!("/{g}")).collect();
+                    let cs: String = names
+                        .iter()
+                        .filter(|g| *g != ".notdef")
+                        .map(|g| format!("/{g}"))
+                        .collect();
                     set_key(ctx, fdn, "CharSet", Object::String(cs.into_bytes()));
                 }
             }
             b"CIDFontType2" | b"CIDFontType0" => {
                 let mut present: Vec<u32> = Vec::new();
                 if sub == b"CIDFontType2" {
-                    if let Some(tt) = stream_bytes(ctx, fd.get("FontFile2")).as_deref().and_then(TtFont::parse).map(|t| t.num_glyphs) {
+                    if let Some(tt) = stream_bytes(ctx, fd.get("FontFile2"))
+                        .as_deref()
+                        .and_then(TtFont::parse)
+                        .map(|t| t.num_glyphs)
+                    {
                         match d.get("CIDToGIDMap").map(|o| ctx.doc.resolve(o).clone()) {
                             Some(Object::Stream(s)) => {
                                 if let Some(m) = filters::decode_full(&s) {
                                     for (cid, ch) in m.chunks(2).enumerate() {
-                                        if ch.len() == 2 && (u16::from_be_bytes([ch[0], ch[1]]) < tt) && (cid == 0 || u16::from_be_bytes([ch[0], ch[1]]) != 0) {
+                                        if ch.len() == 2
+                                            && (u16::from_be_bytes([ch[0], ch[1]]) < tt)
+                                            && (cid == 0 || u16::from_be_bytes([ch[0], ch[1]]) != 0)
+                                        {
                                             present.push(cid as u32);
                                         }
                                     }
@@ -925,8 +1243,15 @@ fn finalize_part1(ctx: &mut Ctx) {
                         }
                     }
                 } else if let Some(p) = stream_bytes(ctx, fd.get("FontFile3")) {
-                    let data = if fd.get("FontFile3").and_then(|o| ctx.doc.resolve(o).as_stream()).and_then(|s| s.dict.name("Subtype")) == Some(b"OpenType") {
-                        TtFont::parse(&p).and_then(|t| t.table(b"CFF ").map(|c| c.to_vec())).unwrap_or_default()
+                    let data = if fd
+                        .get("FontFile3")
+                        .and_then(|o| ctx.doc.resolve(o).as_stream())
+                        .and_then(|s| s.dict.name("Subtype"))
+                        == Some(b"OpenType")
+                    {
+                        TtFont::parse(&p)
+                            .and_then(|t| t.table(b"CFF ").map(|c| c.to_vec()))
+                            .unwrap_or_default()
                     } else {
                         p
                     };

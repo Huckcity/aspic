@@ -50,7 +50,10 @@ pub fn expand(n: &[u8]) -> Vec<u8> {
 }
 
 pub fn is_image_filter(n: &[u8]) -> bool {
-    matches!(n, b"DCTDecode" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode")
+    matches!(
+        n,
+        b"DCTDecode" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode"
+    )
 }
 
 /// Decode one general filter.
@@ -58,7 +61,10 @@ pub fn decode_one(name: &[u8], data: &[u8], parms: Option<&Dict>) -> Result<Vec<
     let out = match name {
         b"FlateDecode" => inflate(data),
         b"LZWDecode" => {
-            let early = parms.and_then(|p| p.get("EarlyChange")).and_then(|o| o.as_i64()).unwrap_or(1);
+            let early = parms
+                .and_then(|p| p.get("EarlyChange"))
+                .and_then(|o| o.as_i64())
+                .unwrap_or(1);
             lzw_decode(data, early != 0)
         }
         b"ASCIIHexDecode" => ascii_hex(data),
@@ -75,10 +81,10 @@ pub fn decode_one(name: &[u8], data: &[u8], parms: Option<&Dict>) -> Result<Vec<
         n if is_image_filter(n) => return Err(DecodeError::ImageFilter(n.to_vec())),
         n => return Err(DecodeError::Unsupported(n.to_vec())),
     };
-    if matches!(name, b"FlateDecode" | b"LZWDecode" | b"BrotliDecode") {
-        if let Some(p) = parms {
-            return Ok(unpredict(out, p));
-        }
+    if matches!(name, b"FlateDecode" | b"LZWDecode" | b"BrotliDecode")
+        && let Some(p) = parms
+    {
+        return Ok(unpredict(out, p));
     }
     Ok(out)
 }
@@ -109,7 +115,10 @@ pub fn decode_stream(s: &Stream) -> Result<Decoded, DecodeError> {
             Err(e) => return Err(e),
         }
     }
-    Ok(Decoded { data, remaining: Vec::new() })
+    Ok(Decoded {
+        data,
+        remaining: Vec::new(),
+    })
 }
 
 /// Decoded bytes when the stream has only general filters.
@@ -161,7 +170,11 @@ pub fn inflate(data: &[u8]) -> Vec<u8> {
         return a.0;
     }
     let b = inflate_with(data, false);
-    if b.1 || b.0.len() > a.0.len() { b.0 } else { a.0 }
+    if b.1 || b.0.len() > a.0.len() {
+        b.0
+    } else {
+        a.0
+    }
 }
 
 fn inflate_with(data: &[u8], zlib: bool) -> (Vec<u8>, bool) {
@@ -250,12 +263,12 @@ fn lzw_decode(data: &[u8], early: bool) -> Vec<u8> {
                 return out;
             };
             out.extend_from_slice(&entry);
-            if let Some(p) = prev {
-                if table.len() < 4096 {
-                    let mut ne = p;
-                    ne.push(entry[0]);
-                    table.push(ne);
-                }
+            if let Some(p) = prev
+                && table.len() < 4096
+            {
+                let mut ne = p;
+                ne.push(entry[0]);
+                table.push(ne);
             }
             let next = table.len() as u32 + early;
             code_len = if next >= 2048 {
@@ -368,9 +381,21 @@ fn unpredict(data: Vec<u8>, p: &Dict) -> Vec<u8> {
     if pred <= 1 {
         return data;
     }
-    let colors = p.get("Colors").and_then(|o| o.as_i64()).unwrap_or(1).clamp(1, 32) as usize;
-    let bpc = p.get("BitsPerComponent").and_then(|o| o.as_i64()).unwrap_or(8).clamp(1, 16) as usize;
-    let columns = p.get("Columns").and_then(|o| o.as_i64()).unwrap_or(1).clamp(1, 1 << 20) as usize;
+    let colors = p
+        .get("Colors")
+        .and_then(|o| o.as_i64())
+        .unwrap_or(1)
+        .clamp(1, 32) as usize;
+    let bpc = p
+        .get("BitsPerComponent")
+        .and_then(|o| o.as_i64())
+        .unwrap_or(8)
+        .clamp(1, 16) as usize;
+    let columns = p
+        .get("Columns")
+        .and_then(|o| o.as_i64())
+        .unwrap_or(1)
+        .clamp(1, 1 << 20) as usize;
     let bpp = (colors * bpc).div_ceil(8);
     let row_len = (colors * bpc * columns).div_ceil(8);
     if pred == 2 {
@@ -462,6 +487,9 @@ mod tests {
     }
     #[test]
     fn rle() {
-        assert_eq!(run_length(&[2, b'a', b'b', b'c', 254, b'x', 128]), b"abcxxx");
+        assert_eq!(
+            run_length(&[2, b'a', b'b', b'c', 254, b'x', 128]),
+            b"abcxxx"
+        );
     }
 }

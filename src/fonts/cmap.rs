@@ -20,13 +20,27 @@ fn be(b: &[u8]) -> u32 {
 }
 
 fn utf16be(b: &[u8]) -> String {
-    let u: Vec<u16> = b.chunks(2).map(|c| if c.len() == 2 { u16::from_be_bytes([c[0], c[1]]) } else { c[0] as u16 }).collect();
+    let u: Vec<u16> = b
+        .chunks(2)
+        .map(|c| {
+            if c.len() == 2 {
+                u16::from_be_bytes([c[0], c[1]])
+            } else {
+                c[0] as u16
+            }
+        })
+        .collect();
     String::from_utf16_lossy(&u)
 }
 
 impl CMap {
     pub fn identity() -> CMap {
-        CMap { codespace: vec![(2, 0, 0xFFFF)], cid_ranges: vec![(2, 0, 0xFFFF, 0)], identity: true, ..Default::default() }
+        CMap {
+            codespace: vec![(2, 0, 0xFFFF)],
+            cid_ranges: vec![(2, 0, 0xFFFF, 0)],
+            identity: true,
+            ..Default::default()
+        }
     }
 
     pub fn parse(data: &[u8]) -> CMap {
@@ -37,14 +51,20 @@ impl CMap {
             match &t {
                 Token::Keyword(k) => {
                     match k.as_slice() {
-                        b"begincodespacerange" | b"begincidrange" | b"begincidchar" | b"beginbfchar" | b"beginbfrange" => {
+                        b"begincodespacerange"
+                        | b"begincidrange"
+                        | b"begincidchar"
+                        | b"beginbfchar"
+                        | b"beginbfrange" => {
                             let kind = k.clone();
                             let mut items: Vec<Token> = Vec::new();
                             let mut depth = 0;
                             loop {
                                 let Some(x) = lex.next() else { break };
                                 match &x {
-                                    Token::Keyword(e) if e.starts_with(b"end") && depth == 0 => break,
+                                    Token::Keyword(e) if e.starts_with(b"end") && depth == 0 => {
+                                        break;
+                                    }
                                     Token::ArrayStart => {
                                         depth += 1;
                                         items.push(x);
@@ -59,21 +79,21 @@ impl CMap {
                             c.apply(&kind, &items);
                         }
                         b"def" => {
-                            if stack.len() >= 2 {
-                                if let (Token::Name(n), Token::Int(v)) = (&stack[stack.len() - 2], &stack[stack.len() - 1]) {
-                                    if n == b"WMode" {
-                                        c.wmode = *v;
-                                    }
-                                }
+                            if stack.len() >= 2
+                                && let (Token::Name(n), Token::Int(v)) =
+                                    (&stack[stack.len() - 2], &stack[stack.len() - 1])
+                                && n == b"WMode"
+                            {
+                                c.wmode = *v;
                             }
                         }
                         b"usecmap" => {
-                            if let Some(Token::Name(n)) = stack.last() {
-                                if n.starts_with(b"Identity") {
-                                    let id = CMap::identity();
-                                    c.codespace.extend(id.codespace);
-                                    c.cid_ranges.extend(id.cid_ranges);
-                                }
+                            if let Some(Token::Name(n)) = stack.last()
+                                && n.starts_with(b"Identity")
+                            {
+                                let id = CMap::identity();
+                                c.codespace.extend(id.codespace);
+                                c.cid_ranges.extend(id.cid_ranges);
                             }
                         }
                         _ => {}
@@ -101,28 +121,34 @@ impl CMap {
         match kind {
             b"begincodespacerange" => {
                 for p in items.chunks(2) {
-                    if let (Some(lo), Some(hi)) = (p.first().and_then(s), p.get(1).and_then(s)) {
-                        if !lo.is_empty() && lo.len() <= 4 {
-                            self.codespace.push((lo.len(), be(&lo), be(&hi)));
-                        }
+                    if let (Some(lo), Some(hi)) = (p.first().and_then(s), p.get(1).and_then(s))
+                        && !lo.is_empty()
+                        && lo.len() <= 4
+                    {
+                        self.codespace.push((lo.len(), be(&lo), be(&hi)));
                     }
                 }
             }
             b"begincidrange" => {
                 for p in items.chunks(3) {
-                    if let (Some(lo), Some(hi), Some(Token::Int(cid))) = (p.first().and_then(s), p.get(1).and_then(s), p.get(2)) {
-                        if !lo.is_empty() && lo.len() <= 4 {
-                            self.cid_ranges.push((lo.len(), be(&lo), be(&hi), (*cid).max(0) as u32));
-                        }
+                    if let (Some(lo), Some(hi), Some(Token::Int(cid))) =
+                        (p.first().and_then(s), p.get(1).and_then(s), p.get(2))
+                        && !lo.is_empty()
+                        && lo.len() <= 4
+                    {
+                        self.cid_ranges
+                            .push((lo.len(), be(&lo), be(&hi), (*cid).max(0) as u32));
                     }
                 }
             }
             b"begincidchar" => {
                 for p in items.chunks(2) {
-                    if let (Some(lo), Some(Token::Int(cid))) = (p.first().and_then(s), p.get(1)) {
-                        if !lo.is_empty() && lo.len() <= 4 {
-                            self.cid_ranges.push((lo.len(), be(&lo), be(&lo), (*cid).max(0) as u32));
-                        }
+                    if let (Some(lo), Some(Token::Int(cid))) = (p.first().and_then(s), p.get(1))
+                        && !lo.is_empty()
+                        && lo.len() <= 4
+                    {
+                        self.cid_ranges
+                            .push((lo.len(), be(&lo), be(&lo), (*cid).max(0) as u32));
                     }
                 }
             }
@@ -131,10 +157,12 @@ impl CMap {
                     if let (Some(lo), Some(dst)) = (p.first().and_then(s), p.get(1)) {
                         let txt = match dst {
                             Token::String(d) => utf16be(d),
-                            Token::Name(n) => super::encoding::glyph_unicode(&String::from_utf8_lossy(n))
-                                .and_then(char::from_u32)
-                                .map(|c| c.to_string())
-                                .unwrap_or_default(),
+                            Token::Name(n) => {
+                                super::encoding::glyph_unicode(&String::from_utf8_lossy(n))
+                                    .and_then(char::from_u32)
+                                    .map(|c| c.to_string())
+                                    .unwrap_or_default()
+                            }
                             _ => continue,
                         };
                         self.bf.insert(be(&lo), txt);
@@ -152,8 +180,16 @@ impl CMap {
                     match &items[i + 2] {
                         Token::String(d) => {
                             if hi >= lo && hi - lo < 65536 {
-                                let mut base: Vec<u16> =
-                                    d.chunks(2).map(|c| if c.len() == 2 { u16::from_be_bytes([c[0], c[1]]) } else { c[0] as u16 }).collect();
+                                let mut base: Vec<u16> = d
+                                    .chunks(2)
+                                    .map(|c| {
+                                        if c.len() == 2 {
+                                            u16::from_be_bytes([c[0], c[1]])
+                                        } else {
+                                            c[0] as u16
+                                        }
+                                    })
+                                    .collect();
                                 for code in lo..=hi {
                                     self.bf.insert(code, String::from_utf16_lossy(&base));
                                     if let Some(l) = base.last_mut() {
@@ -187,7 +223,11 @@ impl CMap {
     pub fn codes(&self, s: &[u8]) -> Vec<(u32, usize)> {
         let mut out = Vec::new();
         let mut i = 0;
-        let cs: &[(usize, u32, u32)] = if self.codespace.is_empty() { &[(2, 0, 0xFFFF)] } else { &self.codespace };
+        let cs: &[(usize, u32, u32)] = if self.codespace.is_empty() {
+            &[(2, 0, 0xFFFF)]
+        } else {
+            &self.codespace
+        };
         while i < s.len() {
             let mut matched = None;
             for n in 1..=4usize {

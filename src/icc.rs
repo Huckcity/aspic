@@ -39,12 +39,20 @@ fn text_tag(s: &str) -> Vec<u8> {
 }
 
 fn srgb_to_linear(v: f64) -> f64 {
-    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 fn linear_to_srgb(v: f64) -> f64 {
     let v = v.clamp(0.0, 1.0);
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 fn curve_tag() -> Vec<u8> {
@@ -58,14 +66,12 @@ fn curve_tag() -> Vec<u8> {
     t
 }
 
-fn gamma_tag(g: f64) -> Vec<u8> {
-    let mut t = b"curv\0\0\0\0".to_vec();
-    t.extend_from_slice(&be32(1));
-    t.extend_from_slice(&((g * 256.0).round() as u16).to_be_bytes());
-    t
-}
-
-fn assemble(class: &[u8; 4], space: &[u8; 4], pcs: &[u8; 4], tags: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+fn assemble(
+    class: &[u8; 4],
+    space: &[u8; 4],
+    pcs: &[u8; 4],
+    tags: Vec<([u8; 4], Vec<u8>)>,
+) -> Vec<u8> {
     let n = tags.len();
     let mut offset = 128 + 4 + 12 * n;
     let mut table = Vec::new();
@@ -162,7 +168,13 @@ fn srgb_to_lab(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
     let x = 0.4361 * r + 0.3851 * g + 0.1431 * b;
     let y = 0.2225 * r + 0.7169 * g + 0.0606 * b;
     let z = 0.0139 * r + 0.0971 * g + 0.7141 * b;
-    let f = |t: f64| if t > 216.0 / 24389.0 { t.cbrt() } else { (24389.0 / 27.0 * t + 16.0) / 116.0 };
+    let f = |t: f64| {
+        if t > 216.0 / 24389.0 {
+            t.cbrt()
+        } else {
+            (24389.0 / 27.0 * t + 16.0) / 116.0
+        }
+    };
     let (fx, fy, fz) = (f(x / 0.9642), f(y / 1.0), f(z / 0.8249));
     (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
 }
@@ -171,7 +183,13 @@ fn lab_to_srgb(l: f64, a: f64, b: f64) -> (f64, f64, f64) {
     let fy = (l + 16.0) / 116.0;
     let fx = fy + a / 500.0;
     let fz = fy - b / 200.0;
-    let inv = |t: f64| if t.powi(3) > 216.0 / 24389.0 { t.powi(3) } else { (116.0 * t - 16.0) * 27.0 / 24389.0 };
+    let inv = |t: f64| {
+        if t.powi(3) > 216.0 / 24389.0 {
+            t.powi(3)
+        } else {
+            (116.0 * t - 16.0) * 27.0 / 24389.0
+        }
+    };
     let (x, y, z) = (inv(fx) * 0.9642, inv(fy), inv(fz) * 0.8249);
     // inverse of the D50 matrix above
     let r = 3.1339 * x - 1.6169 * y - 0.4906 * z;
@@ -267,7 +285,10 @@ pub fn cmyk() -> Vec<u8> {
         let (c, m, y, k) = (x[0], x[1], x[2], x[3]);
         let (r, g, b) = cmyk_to_rgb(c, m, y, k);
         let (l, a, bb) = srgb_to_lab(r, g, b);
-        enc_lab(l, a, bb).iter().map(|&v| v as f64 / 65535.0).collect()
+        enc_lab(l, a, bb)
+            .iter()
+            .map(|&v| v as f64 / 65535.0)
+            .collect()
     });
     let b2a = lut16(3, 4, 17, |x| {
         let l = x[0] * 65535.0 / 65280.0 * 100.0;
@@ -278,7 +299,12 @@ pub fn cmyk() -> Vec<u8> {
         if k >= 1.0 {
             return vec![0.0, 0.0, 0.0, 1.0];
         }
-        vec![(1.0 - r - k) / (1.0 - k), (1.0 - g - k) / (1.0 - k), (1.0 - bl - k) / (1.0 - k), k]
+        vec![
+            (1.0 - r - k) / (1.0 - k),
+            (1.0 - g - k) / (1.0 - k),
+            (1.0 - bl - k) / (1.0 - k),
+            k,
+        ]
     });
     let gamt = lut16(3, 1, 2, |_| vec![0.0]);
     assemble(
@@ -327,7 +353,12 @@ pub fn info(p: &[u8]) -> Option<IccInfo> {
         b"CMYK" => 4,
         _ => 0,
     };
-    Some(IccInfo { major: p[8], class, space, components })
+    Some(IccInfo {
+        major: p[8],
+        class,
+        space,
+        components,
+    })
 }
 
 #[cfg(test)]
@@ -338,7 +369,10 @@ mod tests {
         for p in [srgb(), gray(), cmyk()] {
             let i = info(&p).unwrap();
             assert_eq!(i.major, 2);
-            assert_eq!(u32::from_be_bytes(p[0..4].try_into().unwrap()) as usize, p.len());
+            assert_eq!(
+                u32::from_be_bytes(p[0..4].try_into().unwrap()) as usize,
+                p.len()
+            );
         }
         assert_eq!(info(&cmyk()).unwrap().components, 4);
     }

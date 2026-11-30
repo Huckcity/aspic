@@ -23,19 +23,17 @@ pub fn glyph_unicode(name: &str) -> Option<u32> {
     if let Ok(i) = data::AGL.binary_search_by(|(k, _)| k.cmp(&base)) {
         return Some(data::AGL[i].1);
     }
-    if let Some(h) = base.strip_prefix("uni") {
-        if h.len() >= 4 {
-            if let Ok(v) = u32::from_str_radix(&h[..4], 16) {
-                return Some(v);
-            }
-        }
+    if let Some(h) = base.strip_prefix("uni")
+        && h.len() >= 4
+        && let Ok(v) = u32::from_str_radix(&h[..4], 16)
+    {
+        return Some(v);
     }
-    if let Some(h) = base.strip_prefix('u') {
-        if (4..=6).contains(&h.len()) {
-            if let Ok(v) = u32::from_str_radix(h, 16) {
-                return Some(v);
-            }
-        }
+    if let Some(h) = base.strip_prefix('u')
+        && (4..=6).contains(&h.len())
+        && let Ok(v) = u32::from_str_radix(h, 16)
+    {
+        return Some(v);
     }
     // gXX / cidXX / aXX style names carry no meaning
     None
@@ -62,7 +60,13 @@ impl SimpleEncoding {
 
 /// Build the effective encoding. `builtin` is the font program's own
 /// encoding (Type 1 / CFF), used when there is no base encoding.
-pub fn simple_encoding(doc: &Document, font: &Dict, builtin: Option<&[Option<String>; 256]>, symbolic: bool, std_name: Option<&str>) -> SimpleEncoding {
+pub fn simple_encoding(
+    doc: &Document,
+    font: &Dict,
+    builtin: Option<&[Option<String>; 256]>,
+    symbolic: bool,
+    std_name: Option<&str>,
+) -> SimpleEncoding {
     let mut names: [Option<String>; 256] = std::array::from_fn(|_| None);
     let enc = font.get("Encoding").map(|o| doc.resolve(o).clone());
     let mut base_name: Option<Vec<u8>> = None;
@@ -71,7 +75,11 @@ pub fn simple_encoding(doc: &Document, font: &Dict, builtin: Option<&[Option<Str
         Some(Object::Name(n)) => base_name = Some(n.clone()),
         Some(Object::Dict(d)) => {
             base_name = d.name("BaseEncoding").map(|n| n.to_vec());
-            diffs = d.get("Differences").map(|o| doc.resolve(o)).and_then(|o| o.as_array()).cloned();
+            diffs = d
+                .get("Differences")
+                .map(|o| doc.resolve(o))
+                .and_then(|o| o.as_array())
+                .cloned();
         }
         _ => {}
     }
@@ -115,7 +123,11 @@ pub fn simple_encoding(doc: &Document, font: &Dict, builtin: Option<&[Option<Str
             }
         }
     }
-    SimpleEncoding { names, has_differences, base: base_name }
+    SimpleEncoding {
+        names,
+        has_differences,
+        base: base_name,
+    }
 }
 
 /// Standard-14 base name for a font name, if it is one (or an alias).
@@ -124,21 +136,37 @@ pub fn std14_name(base: &str) -> Option<&'static str> {
     let n: String = b.chars().filter(|c| !c.is_whitespace()).collect();
     Some(match n.as_str() {
         "Courier" | "CourierNew" | "CourierNewPSMT" => "Courier",
-        "Courier-Bold" | "CourierNew,Bold" | "CourierNew-Bold" | "CourierNewPS-BoldMT" => "Courier-Bold",
-        "Courier-Oblique" | "CourierNew,Italic" | "CourierNew-Italic" | "CourierNewPS-ItalicMT" => "Courier-Oblique",
-        "Courier-BoldOblique" | "CourierNew,BoldItalic" | "CourierNew-BoldItalic" | "CourierNewPS-BoldItalicMT" => {
-            "Courier-BoldOblique"
+        "Courier-Bold" | "CourierNew,Bold" | "CourierNew-Bold" | "CourierNewPS-BoldMT" => {
+            "Courier-Bold"
         }
+        "Courier-Oblique" | "CourierNew,Italic" | "CourierNew-Italic" | "CourierNewPS-ItalicMT" => {
+            "Courier-Oblique"
+        }
+        "Courier-BoldOblique"
+        | "CourierNew,BoldItalic"
+        | "CourierNew-BoldItalic"
+        | "CourierNewPS-BoldItalicMT" => "Courier-BoldOblique",
         "Helvetica" | "Arial" | "ArialMT" => "Helvetica",
         "Helvetica-Bold" | "Arial,Bold" | "Arial-Bold" | "Arial-BoldMT" => "Helvetica-Bold",
-        "Helvetica-Oblique" | "Arial,Italic" | "Arial-Italic" | "Arial-ItalicMT" => "Helvetica-Oblique",
-        "Helvetica-BoldOblique" | "Arial,BoldItalic" | "Arial-BoldItalic" | "Arial-BoldItalicMT" => "Helvetica-BoldOblique",
-        "Times-Roman" | "TimesNewRoman" | "TimesNewRomanPSMT" | "Times" => "Times-Roman",
-        "Times-Bold" | "TimesNewRoman,Bold" | "TimesNewRoman-Bold" | "TimesNewRomanPS-BoldMT" => "Times-Bold",
-        "Times-Italic" | "TimesNewRoman,Italic" | "TimesNewRoman-Italic" | "TimesNewRomanPS-ItalicMT" => "Times-Italic",
-        "Times-BoldItalic" | "TimesNewRoman,BoldItalic" | "TimesNewRoman-BoldItalic" | "TimesNewRomanPS-BoldItalicMT" => {
-            "Times-BoldItalic"
+        "Helvetica-Oblique" | "Arial,Italic" | "Arial-Italic" | "Arial-ItalicMT" => {
+            "Helvetica-Oblique"
         }
+        "Helvetica-BoldOblique"
+        | "Arial,BoldItalic"
+        | "Arial-BoldItalic"
+        | "Arial-BoldItalicMT" => "Helvetica-BoldOblique",
+        "Times-Roman" | "TimesNewRoman" | "TimesNewRomanPSMT" | "Times" => "Times-Roman",
+        "Times-Bold" | "TimesNewRoman,Bold" | "TimesNewRoman-Bold" | "TimesNewRomanPS-BoldMT" => {
+            "Times-Bold"
+        }
+        "Times-Italic"
+        | "TimesNewRoman,Italic"
+        | "TimesNewRoman-Italic"
+        | "TimesNewRomanPS-ItalicMT" => "Times-Italic",
+        "Times-BoldItalic"
+        | "TimesNewRoman,BoldItalic"
+        | "TimesNewRoman-BoldItalic"
+        | "TimesNewRomanPS-BoldItalicMT" => "Times-BoldItalic",
         "Symbol" | "Symbol,Bold" | "Symbol,Italic" | "SymbolMT" => "Symbol",
         "ZapfDingbats" | "Dingbats" => "ZapfDingbats",
         _ => return None,
@@ -159,10 +187,16 @@ pub fn std14(name: &str) -> Option<&'static data::Std14> {
 }
 
 pub fn std14_width(m: &data::Std14, glyph: &str) -> Option<u16> {
-    m.widths.binary_search_by(|(k, _)| k.cmp(&glyph)).ok().map(|i| m.widths[i].1)
+    m.widths
+        .binary_search_by(|(k, _)| k.cmp(&glyph))
+        .ok()
+        .map(|i| m.widths[i].1)
 }
 
 /// Mac OS Roman code for a glyph name (for (1,0) cmap lookups).
 pub fn mac_roman_code(name: &str) -> Option<u8> {
-    data::MAC_ROMAN_ENCODING.iter().position(|&n| n == name).map(|i| i as u8)
+    data::MAC_ROMAN_ENCODING
+        .iter()
+        .position(|&n| n == name)
+        .map(|i| i as u8)
 }

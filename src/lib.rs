@@ -1,5 +1,15 @@
 //! Aspic: convert PDF files to PDF/A.
 
+#![allow(
+    clippy::while_let_loop,
+    clippy::manual_filter,
+    clippy::unnecessary_fold,
+    clippy::explicit_counter_loop,
+    clippy::needless_range_loop,
+    clippy::should_implement_trait,
+    clippy::filter_map_bool_then
+)]
+
 pub mod appearance;
 pub mod attach;
 pub mod content;
@@ -13,9 +23,9 @@ pub mod jpx;
 pub mod lexer;
 pub mod object;
 pub mod textfix;
-pub mod writer;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
+pub mod writer;
 pub mod xmp;
 
 pub use convert::{Options, Report, convert};

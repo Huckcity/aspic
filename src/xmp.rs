@@ -1,20 +1,28 @@
 //! Text strings, dates and the XMP metadata packet.
 
 const PDFDOC_HIGH: [u32; 32] = [
-    0x2022, 0x2020, 0x2021, 0x2026, 0x2014, 0x2013, 0x0192, 0x2044, 0x2039, 0x203A, 0x2212, 0x2030, 0x201E, 0x201C,
-    0x201D, 0x2018, 0x2019, 0x201A, 0x2122, 0xFB01, 0xFB02, 0x0141, 0x0152, 0x0160, 0x0178, 0x017D, 0x0131, 0x0142,
-    0x0153, 0x0161, 0x017E, 0xFFFD,
+    0x2022, 0x2020, 0x2021, 0x2026, 0x2014, 0x2013, 0x0192, 0x2044, 0x2039, 0x203A, 0x2212, 0x2030,
+    0x201E, 0x201C, 0x201D, 0x2018, 0x2019, 0x201A, 0x2122, 0xFB01, 0xFB02, 0x0141, 0x0152, 0x0160,
+    0x0178, 0x017D, 0x0131, 0x0142, 0x0153, 0x0161, 0x017E, 0xFFFD,
 ];
-const PDFDOC_LOW: [u32; 8] = [0x02D8, 0x02C7, 0x02C6, 0x02D9, 0x02DD, 0x02DB, 0x02DA, 0x02DC];
+const PDFDOC_LOW: [u32; 8] = [
+    0x02D8, 0x02C7, 0x02C6, 0x02D9, 0x02DD, 0x02DB, 0x02DA, 0x02DC,
+];
 
 /// Decode a PDF text string (UTF-16BE with BOM, UTF-8 with BOM, or PDFDocEncoding).
 pub fn decode_text(s: &[u8]) -> String {
     if s.len() >= 2 && s[0] == 0xFE && s[1] == 0xFF {
-        let units: Vec<u16> = s[2..].chunks(2).map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let units: Vec<u16> = s[2..]
+            .chunks(2)
+            .map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16_lossy(&units);
     }
     if s.len() >= 2 && s[0] == 0xFF && s[1] == 0xFE {
-        let units: Vec<u16> = s[2..].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let units: Vec<u16> = s[2..]
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16_lossy(&units);
     }
     if s.len() >= 3 && s[..3] == [0xEF, 0xBB, 0xBF] {
@@ -39,16 +47,28 @@ pub fn encode_text(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for ch in s.chars() {
         let c = ch as u32;
-        let b = if (0x20..0x7f).contains(&c) || c == 9 || c == 10 || c == 13 || (0xA1..=0xFF).contains(&c) && c != 0xAD {
+        let b = if (0x20..0x7f).contains(&c)
+            || c == 9
+            || c == 10
+            || c == 13
+            || (0xA1..=0xFF).contains(&c) && c != 0xAD
+        {
             Some(c as u8)
         } else {
-            PDFDOC_HIGH.iter().position(|&x| x == c && x != 0xFFFD).map(|i| 0x80 + i as u8).or_else(|| {
-                if c == 0x20AC {
-                    Some(0xA0)
-                } else {
-                    PDFDOC_LOW.iter().position(|&x| x == c).map(|i| 0x18 + i as u8)
-                }
-            })
+            PDFDOC_HIGH
+                .iter()
+                .position(|&x| x == c && x != 0xFFFD)
+                .map(|i| 0x80 + i as u8)
+                .or_else(|| {
+                    if c == 0x20AC {
+                        Some(0xA0)
+                    } else {
+                        PDFDOC_LOW
+                            .iter()
+                            .position(|&x| x == c)
+                            .map(|i| 0x18 + i as u8)
+                    }
+                })
         };
         match b {
             Some(b) => out.push(b),
@@ -69,7 +89,12 @@ pub fn xml_clean(s: &str) -> String {
     s.chars()
         .filter(|&c| {
             let c = c as u32;
-            c == 9 || c == 10 || c == 13 || (0x20..=0xD7FF).contains(&c) || (0xE000..=0xFFFD).contains(&c) || c >= 0x10000
+            c == 9
+                || c == 10
+                || c == 13
+                || (0x20..=0xD7FF).contains(&c)
+                || (0xE000..=0xFFFD).contains(&c)
+                || c >= 0x10000
         })
         .collect()
 }
@@ -108,7 +133,11 @@ impl PdfDate {
         let b = s.as_bytes();
         let num = |from: usize, len: usize| -> Option<u32> {
             let part = b.get(from..from + len)?;
-            if part.iter().all(|c| c.is_ascii_digit()) { std::str::from_utf8(part).ok()?.parse().ok() } else { None }
+            if part.iter().all(|c| c.is_ascii_digit()) {
+                std::str::from_utf8(part).ok()?.parse().ok()
+            } else {
+                None
+            }
         };
         let y = num(0, 4)?;
         if !(1000..=9999).contains(&y) {
@@ -149,7 +178,15 @@ impl PdfDate {
             }
             _ => {}
         }
-        Some(PdfDate { y, mo, d, h, mi, s: sec, tz })
+        Some(PdfDate {
+            y,
+            mo,
+            d,
+            h,
+            mi,
+            s: sec,
+            tz,
+        })
     }
 
     pub fn to_pdf(&self) -> String {
@@ -190,7 +227,10 @@ impl PdfDate {
         #[cfg(target_arch = "wasm32")]
         let secs = (crate::wasm::js_now() / 1000.0) as u64;
         #[cfg(not(target_arch = "wasm32"))]
-        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let days = (secs / 86400) as i64;
         let rem = secs % 86400;
         // civil from days (Howard Hinnant)
@@ -245,14 +285,23 @@ pub fn build_packet(m: &Meta) -> Vec<u8> {
     }
     s.push_str(">\n");
     s.push_str(&format!("<pdfaid:part>{}</pdfaid:part>\n", m.part));
-    s.push_str(&format!("<pdfaid:conformance>{}</pdfaid:conformance>\n", m.conformance));
+    s.push_str(&format!(
+        "<pdfaid:conformance>{}</pdfaid:conformance>\n",
+        m.conformance
+    ));
     s.push_str("<dc:format>application/pdf</dc:format>\n");
     let e = |v: &str| xml_escape(&xml_clean(v));
     if let Some(t) = &m.title {
-        s.push_str(&format!("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>\n", e(t)));
+        s.push_str(&format!(
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>\n",
+            e(t)
+        ));
     }
     if let Some(a) = &m.author {
-        s.push_str(&format!("<dc:creator><rdf:Seq><rdf:li>{}</rdf:li></rdf:Seq></dc:creator>\n", e(a)));
+        s.push_str(&format!(
+            "<dc:creator><rdf:Seq><rdf:li>{}</rdf:li></rdf:Seq></dc:creator>\n",
+            e(a)
+        ));
     }
     if let Some(d) = &m.subject {
         s.push_str(&format!(
@@ -270,11 +319,20 @@ pub fn build_packet(m: &Meta) -> Vec<u8> {
         s.push_str(&format!("<xmp:CreatorTool>{}</xmp:CreatorTool>\n", e(c)));
     }
     if let Some(d) = &m.created {
-        s.push_str(&format!("<xmp:CreateDate>{}</xmp:CreateDate>\n", d.to_xmp()));
+        s.push_str(&format!(
+            "<xmp:CreateDate>{}</xmp:CreateDate>\n",
+            d.to_xmp()
+        ));
     }
     if let Some(d) = &m.modified {
-        s.push_str(&format!("<xmp:ModifyDate>{}</xmp:ModifyDate>\n", d.to_xmp()));
-        s.push_str(&format!("<xmp:MetadataDate>{}</xmp:MetadataDate>\n", d.to_xmp()));
+        s.push_str(&format!(
+            "<xmp:ModifyDate>{}</xmp:ModifyDate>\n",
+            d.to_xmp()
+        ));
+        s.push_str(&format!(
+            "<xmp:MetadataDate>{}</xmp:MetadataDate>\n",
+            d.to_xmp()
+        ));
     }
     s.push_str(&m.extra_props);
     s.push_str("</rdf:Description>\n");
@@ -303,7 +361,10 @@ mod tests {
     #[test]
     fn text() {
         assert_eq!(decode_text(b"\xfe\xff\x00A\x00B"), "AB");
-        assert_eq!(decode_text(&encode_text("caf\u{e9} \u{2014}")), "caf\u{e9} \u{2014}");
+        assert_eq!(
+            decode_text(&encode_text("caf\u{e9} \u{2014}")),
+            "caf\u{e9} \u{2014}"
+        );
         assert_eq!(decode_text(&encode_text("\u{4e2d}")), "\u{4e2d}");
     }
 }

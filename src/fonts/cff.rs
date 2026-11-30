@@ -60,7 +60,9 @@ fn parse_dict(d: &[u8]) -> DictEntries {
                 i += 1;
             }
             28 => {
-                let v = i16::from_be_bytes([*d.get(i + 1).unwrap_or(&0), *d.get(i + 2).unwrap_or(&0)]) as i32;
+                let v =
+                    i16::from_be_bytes([*d.get(i + 1).unwrap_or(&0), *d.get(i + 2).unwrap_or(&0)])
+                        as i32;
                 ops.push(Operand::Int(v));
                 i += 3;
             }
@@ -92,11 +94,15 @@ fn parse_dict(d: &[u8]) -> DictEntries {
                 i += 1;
             }
             247..=250 => {
-                ops.push(Operand::Int((b as i32 - 247) * 256 + *d.get(i + 1).unwrap_or(&0) as i32 + 108));
+                ops.push(Operand::Int(
+                    (b as i32 - 247) * 256 + *d.get(i + 1).unwrap_or(&0) as i32 + 108,
+                ));
                 i += 2;
             }
             251..=254 => {
-                ops.push(Operand::Int(-(b as i32 - 251) * 256 - *d.get(i + 1).unwrap_or(&0) as i32 - 108));
+                ops.push(Operand::Int(
+                    -(b as i32 - 251) * 256 - *d.get(i + 1).unwrap_or(&0) as i32 - 108,
+                ));
                 i += 2;
             }
             _ => i += 1,
@@ -262,8 +268,14 @@ pub struct Cff {
 fn parse_private(d: &[u8], size: usize, off: usize) -> Option<PrivInfo> {
     let pd = d.get(off..off + size)?;
     let entries = parse_dict(pd);
-    let default_w = get(&entries, 20).and_then(|a| a.last()).map(|o| o.f()).unwrap_or(0.0);
-    let nominal_w = get(&entries, 21).and_then(|a| a.last()).map(|o| o.f()).unwrap_or(0.0);
+    let default_w = get(&entries, 20)
+        .and_then(|a| a.last())
+        .map(|o| o.f())
+        .unwrap_or(0.0);
+    let nominal_w = get(&entries, 21)
+        .and_then(|a| a.last())
+        .map(|o| o.f())
+        .unwrap_or(0.0);
     let mut block_len = size;
     let mut subrs = Vec::new();
     if let Some(rel) = get_int(&entries, 19) {
@@ -273,7 +285,14 @@ fn parse_private(d: &[u8], size: usize, off: usize) -> Option<PrivInfo> {
             subrs = items;
         }
     }
-    Some(PrivInfo { default_w, nominal_w, entries, block: d.get(off..off + block_len)?.to_vec(), dict_size: size, subrs })
+    Some(PrivInfo {
+        default_w,
+        nominal_w,
+        entries,
+        block: d.get(off..off + block_len)?.to_vec(),
+        dict_size: size,
+        subrs,
+    })
 }
 
 fn bias(n: usize) -> i32 {
@@ -321,7 +340,11 @@ impl Cff {
                 1 | 2 => {
                     while g < n {
                         let first = u16::from_be_bytes([*d.get(p)?, *d.get(p + 1)?]);
-                        let left = if fmt == 1 { *d.get(p + 2)? as usize } else { u16::from_be_bytes([*d.get(p + 2)?, *d.get(p + 3)?]) as usize };
+                        let left = if fmt == 1 {
+                            *d.get(p + 2)? as usize
+                        } else {
+                            u16::from_be_bytes([*d.get(p + 2)?, *d.get(p + 3)?]) as usize
+                        };
                         p += if fmt == 1 { 3 } else { 4 };
                         for k in 0..=left {
                             if g >= n {
@@ -427,7 +450,10 @@ impl Cff {
         if s < 391 {
             CFF_STRINGS[s].to_string()
         } else {
-            self.strings.get(s - 391).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default()
+            self.strings
+                .get(s - 391)
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default()
         }
     }
 
@@ -435,14 +461,19 @@ impl Cff {
         if self.is_cid() {
             return None;
         }
-        (0..self.charset.len()).find(|&g| self.sid_name(self.charset[g]) == name).map(|g| g as u16)
+        (0..self.charset.len())
+            .find(|&g| self.sid_name(self.charset[g]) == name)
+            .map(|g| g as u16)
     }
 
     pub fn gid_by_cid(&self, cid: u32) -> Option<u16> {
         if cid == 0 {
             return Some(0);
         }
-        self.charset.iter().position(|&c| c as u32 == cid).map(|g| g as u16)
+        self.charset
+            .iter()
+            .position(|&c| c as u32 == cid)
+            .map(|g| g as u16)
     }
 
     fn priv_of(&self, gid: u16) -> &PrivInfo {
@@ -453,7 +484,9 @@ impl Cff {
     /// Built-in encoding (code -> glyph name).
     /// Does the custom encoding use supplements (codes some readers ignore)?
     pub fn has_supplements(&self) -> bool {
-        self.encoding.as_ref().is_some_and(|e| e.first().is_some_and(|f| f & 0x80 != 0))
+        self.encoding
+            .as_ref()
+            .is_some_and(|e| e.first().is_some_and(|f| f & 0x80 != 0))
     }
 
     pub fn builtin_encoding(&self) -> Option<[Option<String>; 256]> {
@@ -465,10 +498,10 @@ impl Cff {
                     0 => {
                         let nc = e[1] as usize;
                         for g in 1..=nc {
-                            if let Some(&code) = e.get(1 + g) {
-                                if g < self.charset.len() {
-                                    out[code as usize] = Some(self.sid_name(self.charset[g]));
-                                }
+                            if let Some(&code) = e.get(1 + g)
+                                && g < self.charset.len()
+                            {
+                                out[code as usize] = Some(self.sid_name(self.charset[g]));
                             }
                         }
                     }
@@ -476,7 +509,10 @@ impl Cff {
                         let nr = e[1] as usize;
                         let mut g = 1;
                         for r in 0..nr {
-                            let (Some(&first), Some(&left)) = (e.get(2 + r * 2), e.get(3 + r * 2)) else { break };
+                            let (Some(&first), Some(&left)) = (e.get(2 + r * 2), e.get(3 + r * 2))
+                            else {
+                                break;
+                            };
                             for k in 0..=left as usize {
                                 let code = first as usize + k;
                                 if code < 256 && g < self.charset.len() {
@@ -496,7 +532,9 @@ impl Cff {
                     let ns = *e.get(base).unwrap_or(&0) as usize;
                     for s in 0..ns {
                         let p = base + 1 + s * 3;
-                        if let (Some(&code), Some(&h), Some(&l)) = (e.get(p), e.get(p + 1), e.get(p + 2)) {
+                        if let (Some(&code), Some(&h), Some(&l)) =
+                            (e.get(p), e.get(p + 1), e.get(p + 2))
+                        {
                             out[code as usize] = Some(self.sid_name(u16::from_be_bytes([h, l])));
                         }
                     }
@@ -522,7 +560,7 @@ impl Cff {
         let (w, pos) = self.width_info2(gid)?;
         match pos {
             // width present but inside a subroutine: readable, not patchable
-            Some(None) => Some((w, None)).filter(|_| false).or(Some((w, None))),
+            Some(None) => Some((w, None)),
             Some(Some(l)) => Some((w, Some(l))),
             None => Some((w, None)),
         }
@@ -564,7 +602,12 @@ impl Cff {
         let cs = self.charstrings.get(gid as usize)?;
         let p = self.priv_of(gid);
         let mut out = Vec::with_capacity(cs.len() * 2);
-        let mut st = FlatState { nargs: 0, nstems: 0, last_num: None, seen_clear: false };
+        let mut st = FlatState {
+            nargs: 0,
+            nstems: 0,
+            last_num: None,
+            seen_clear: false,
+        };
         match self.flat_run(cs, p, &mut out, &mut st, 0)? {
             true => Some(out),
             false => {
@@ -575,7 +618,14 @@ impl Cff {
     }
 
     /// Returns Some(true) when endchar was reached.
-    fn flat_run(&self, cs: &[u8], p: &PrivInfo, out: &mut Vec<u8>, st: &mut FlatState, depth: usize) -> Option<bool> {
+    fn flat_run(
+        &self,
+        cs: &[u8],
+        p: &PrivInfo,
+        out: &mut Vec<u8>,
+        st: &mut FlatState,
+        depth: usize,
+    ) -> Option<bool> {
         if depth > 10 {
             return None;
         }
@@ -660,12 +710,23 @@ impl Cff {
             32..=246 => v as f64 - 139.0,
             247..=250 => (v as f64 - 247.0) * 256.0 + *b.get(1)? as f64 + 108.0,
             251..=254 => -(v as f64 - 251.0) * 256.0 - *b.get(1)? as f64 - 108.0,
-            _ => i32::from_be_bytes([*b.get(1)?, *b.get(2)?, *b.get(3)?, *b.get(4)?]) as f64 / 65536.0,
+            _ => {
+                i32::from_be_bytes([*b.get(1)?, *b.get(2)?, *b.get(3)?, *b.get(4)?]) as f64
+                    / 65536.0
+            }
         })
     }
 
     /// Run until the first stack-clearing operator; returns that operator.
-    fn interp(&self, cs: &[u8], p: &PrivInfo, stack: &mut Vec<(f64, Option<usize>)>, first_top: &mut Option<usize>, depth: usize, top: bool) -> Option<u8> {
+    fn interp(
+        &self,
+        cs: &[u8],
+        p: &PrivInfo,
+        stack: &mut Vec<(f64, Option<usize>)>,
+        first_top: &mut Option<usize>,
+        depth: usize,
+        top: bool,
+    ) -> Option<u8> {
         if depth > 10 {
             return None;
         }
@@ -673,11 +734,29 @@ impl Cff {
         while i < cs.len() {
             let b = cs[i];
             let (len, val) = match b {
-                28 => (3, i16::from_be_bytes([*cs.get(i + 1)?, *cs.get(i + 2)?]) as f64),
+                28 => (
+                    3,
+                    i16::from_be_bytes([*cs.get(i + 1)?, *cs.get(i + 2)?]) as f64,
+                ),
                 32..=246 => (1, b as f64 - 139.0),
-                247..=250 => (2, ((b as f64 - 247.0) * 256.0) + *cs.get(i + 1)? as f64 + 108.0),
-                251..=254 => (2, -((b as f64 - 251.0) * 256.0) - *cs.get(i + 1)? as f64 - 108.0),
-                255 => (5, i32::from_be_bytes([*cs.get(i + 1)?, *cs.get(i + 2)?, *cs.get(i + 3)?, *cs.get(i + 4)?]) as f64 / 65536.0),
+                247..=250 => (
+                    2,
+                    ((b as f64 - 247.0) * 256.0) + *cs.get(i + 1)? as f64 + 108.0,
+                ),
+                251..=254 => (
+                    2,
+                    -((b as f64 - 251.0) * 256.0) - *cs.get(i + 1)? as f64 - 108.0,
+                ),
+                255 => (
+                    5,
+                    i32::from_be_bytes([
+                        *cs.get(i + 1)?,
+                        *cs.get(i + 2)?,
+                        *cs.get(i + 3)?,
+                        *cs.get(i + 4)?,
+                    ]) as f64
+                        / 65536.0,
+                ),
                 10 | 29 => {
                     let (idx, _) = stack.pop()?;
                     let subrs = if b == 10 { &p.subrs } else { &self.gsubrs };
@@ -706,7 +785,12 @@ impl Cff {
 
     /// Glyph-space to 1/1000 em scale (FontMatrix[0] * 1000).
     pub fn scale(&self, gid: u16) -> f64 {
-        let fm = |d: &DictEntries| get(d, 0x0C07).and_then(|a| a.first()).map(|o| o.f()).filter(|v| *v != 0.0);
+        let fm = |d: &DictEntries| {
+            get(d, 0x0C07)
+                .and_then(|a| a.first())
+                .map(|o| o.f())
+                .filter(|v| *v != 0.0)
+        };
         let top = fm(&self.top);
         let fdm = if self.is_cid() {
             let fd = *self.fdselect.get(gid as usize).unwrap_or(&0) as usize;
@@ -722,7 +806,11 @@ impl Cff {
             (None, Some(t)) => t,
             (None, None) => 0.001,
         };
-        let eff = if eff > 0.1 && fdm.is_some() { eff * 0.001 } else { eff };
+        let eff = if eff > 0.1 && fdm.is_some() {
+            eff * 0.001
+        } else {
+            eff
+        };
         eff * 1000.0
     }
 
@@ -747,7 +835,11 @@ impl Cff {
         };
         let sc = self.scale(gid);
         let w = if sc != 0.0 { w / sc } else { w };
-        let nom = if int_nominal { p.nominal_w.round() } else { p.nominal_w };
+        let nom = if int_nominal {
+            p.nominal_w.round()
+        } else {
+            p.nominal_w
+        };
         let mut out = Vec::new();
         enc_cs_num(&mut out, w - nom);
         match pos {
@@ -778,26 +870,37 @@ impl Cff {
     /// Fractional nominal/default widths are read differently by different
     /// readers (some truncate them).
     pub fn needs_int_widths(&self) -> bool {
-        self.privs.iter().any(|p| p.nominal_w.fract() != 0.0 || p.default_w.fract() != 0.0) || self.has_identity_fd_matrix()
+        self.privs
+            .iter()
+            .any(|p| p.nominal_w.fract() != 0.0 || p.default_w.fract() != 0.0)
+            || self.has_identity_fd_matrix()
     }
 
     fn has_identity_fd_matrix(&self) -> bool {
-        self.fd_dicts.iter().any(|d| is_identity_matrix(d))
+        self.fd_dicts.iter().any(is_identity_matrix)
     }
 
-    pub fn rebuild(&self, widths: &BTreeMap<u16, f64>, add: &[(NewGlyph, Option<u16>, f64)]) -> Option<Vec<u8>> {
+    pub fn rebuild(
+        &self,
+        widths: &BTreeMap<u16, f64>,
+        add: &[(NewGlyph, Option<u16>, f64)],
+    ) -> Option<Vec<u8>> {
         let normalize = self.needs_int_widths();
         let mut cs = self.charstrings.clone();
-        let mut privs_blocks: Vec<(Vec<u8>, usize)> = self.privs.iter().map(|p| (p.block.clone(), p.dict_size)).collect();
+        let mut privs_blocks: Vec<(Vec<u8>, usize)> = self
+            .privs
+            .iter()
+            .map(|p| (p.block.clone(), p.dict_size))
+            .collect();
         if normalize {
             // explicit width on every glyph relative to an integer nominal
             for g in 0..cs.len() {
                 let p = self.priv_of(g as u16);
                 let _ = p;
-                if let Some(w) = self.width(g as u16) {
-                    if let Some(out) = self.with_width_nom(g as u16, w, true) {
-                        cs[g] = out;
-                    }
+                if let Some(w) = self.width(g as u16)
+                    && let Some(out) = self.with_width_nom(g as u16, w, true)
+                {
+                    cs[g] = out;
                 }
             }
             for (i, p) in self.privs.iter().enumerate() {
@@ -836,14 +939,20 @@ impl Cff {
         let mut fdselect = self.fdselect.clone();
         for (ng, src, w) in add {
             let copied = src.and_then(|g| self.with_width_nom(g, *w, normalize));
-            let fdsel = src.and_then(|g| self.fdselect.get(g as usize).copied()).unwrap_or(0);
+            let fdsel = src
+                .and_then(|g| self.fdselect.get(g as usize).copied())
+                .unwrap_or(0);
             match copied {
                 Some(c) => cs.push(c),
                 None => {
                     let p = &self.privs[0];
                     let sc = self.scale(0);
                     let w = if sc != 0.0 { w / sc } else { *w };
-                    let nom = if normalize { p.nominal_w.round() } else { p.nominal_w };
+                    let nom = if normalize {
+                        p.nominal_w.round()
+                    } else {
+                        p.nominal_w
+                    };
                     let mut c = Vec::new();
                     enc_cs_num(&mut c, w - nom);
                     c.push(14);
@@ -854,15 +963,13 @@ impl Cff {
                 NewGlyph::Name(name) => {
                     let sid = match CFF_STRINGS.iter().position(|s| s == name) {
                         Some(i) => i as u16,
-                        None => {
-                            match strings.iter().position(|s| s == name.as_bytes()) {
-                                Some(i) => (391 + i) as u16,
-                                None => {
-                                    strings.push(name.as_bytes().to_vec());
-                                    (391 + strings.len() - 1) as u16
-                                }
+                        None => match strings.iter().position(|s| s == name.as_bytes()) {
+                            Some(i) => (391 + i) as u16,
+                            None => {
+                                strings.push(name.as_bytes().to_vec());
+                                (391 + strings.len() - 1) as u16
                             }
-                        }
+                        },
                     };
                     charset.push(sid);
                 }
@@ -916,7 +1023,11 @@ impl Cff {
         let names_idx = write_index(&self.names);
         let strings_idx = write_index(&strings);
         let top_len = write_index(&[write_dict(&top, &top_fixed)]).len();
-        let fixed_len = self.header.len() + names_idx.len() + top_len + strings_idx.len() + self.gsubrs_raw.len();
+        let fixed_len = self.header.len()
+            + names_idx.len()
+            + top_len
+            + strings_idx.len()
+            + self.gsubrs_raw.len();
         let mut off = fixed_len;
         let charset_off = off;
         off += charset_bytes.len();
@@ -945,7 +1056,10 @@ impl Cff {
                     f.retain(|(o, _)| *o != 0x0C07);
                 }
                 if let Some(e) = f.iter_mut().find(|(o, _)| *o == 18) {
-                    e.1 = vec![Operand::Int(privs_blocks[i].1 as i32), Operand::Int(priv_offsets[i] as i32)];
+                    e.1 = vec![
+                        Operand::Int(privs_blocks[i].1 as i32),
+                        Operand::Int(priv_offsets[i] as i32),
+                    ];
                 }
                 fds.push(write_dict(&f, &[18]));
             }
@@ -957,7 +1071,14 @@ impl Cff {
             if self.encoding.is_some() {
                 set(&mut top, 16, vec![Operand::Int(enc_off as i32)]);
             }
-            set(&mut top, 18, vec![Operand::Int(privs_blocks[0].1 as i32), Operand::Int(priv_offsets[0] as i32)]);
+            set(
+                &mut top,
+                18,
+                vec![
+                    Operand::Int(privs_blocks[0].1 as i32),
+                    Operand::Int(priv_offsets[0] as i32),
+                ],
+            );
         } else {
             set(&mut top, 0x0C24, vec![Operand::Int(fda_off as i32)]);
             set(&mut top, 0x0C25, vec![Operand::Int(fdsel_off as i32)]);
@@ -986,7 +1107,13 @@ impl Cff {
 fn is_identity_matrix(d: &DictEntries) -> bool {
     get(d, 0x0C07).is_some_and(|m| {
         let v: Vec<f64> = m.iter().map(|o| o.f()).collect();
-        v.len() == 6 && v[0] == 1.0 && v[1] == 0.0 && v[2] == 0.0 && v[3] == 1.0 && v[4] == 0.0 && v[5] == 0.0
+        v.len() == 6
+            && v[0] == 1.0
+            && v[1] == 0.0
+            && v[2] == 0.0
+            && v[3] == 1.0
+            && v[4] == 0.0
+            && v[5] == 0.0
     })
 }
 
@@ -1027,14 +1154,28 @@ fn enc_cs_num(out: &mut Vec<u8>, v: f64) {
 }
 
 /// CID-keyed CFF fonts: widths that match W, glyphs for every CID shown.
-pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u32>, width_of: &dyn Fn(u32) -> f64) {
-    let Some(fd) = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned() else { return };
-    let Some(Object::Stream(ps)) = fd.get("FontFile3").map(|o| ctx.doc.resolve(o).clone()) else { return };
-    let Some(raw) = filters::decode_full(&ps) else { return };
+pub fn fix_cid_cff(
+    ctx: &mut Ctx,
+    _desc: ObjNum,
+    fdn: ObjNum,
+    cids: &BTreeSet<u32>,
+    width_of: &dyn Fn(u32) -> f64,
+) {
+    let Some(fd) = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned() else {
+        return;
+    };
+    let Some(Object::Stream(ps)) = fd.get("FontFile3").map(|o| ctx.doc.resolve(o).clone()) else {
+        return;
+    };
+    let Some(raw) = filters::decode_full(&ps) else {
+        return;
+    };
     let opentype = ps.dict.name("Subtype") == Some(b"OpenType");
     let raw_otf = raw.clone();
     let data = if opentype {
-        match super::truetype::TtFont::parse(&raw).and_then(|t| t.table(b"CFF ").map(|c| c.to_vec())) {
+        match super::truetype::TtFont::parse(&raw)
+            .and_then(|t| t.table(b"CFF ").map(|c| c.to_vec()))
+        {
             Some(c) => c,
             None => return,
         }
@@ -1050,13 +1191,17 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
     for &cid in cids {
         let want = width_of(cid);
         // non-CID CFF in a CIDFontType0: CID = GID
-        let gid = if cf.is_cid() { cf.gid_by_cid(cid) } else { (cid < cf.charstrings.len() as u32).then_some(cid as u16) };
+        let gid = if cf.is_cid() {
+            cf.gid_by_cid(cid)
+        } else {
+            (cid < cf.charstrings.len() as u32).then_some(cid as u16)
+        };
         match gid {
             Some(g) if g != 0 || cid == 0 => {
-                if let Some(w) = cf.width(g) {
-                    if (w - want).abs() > 1.0 {
-                        widths.insert(g, want);
-                    }
+                if let Some(w) = cf.width(g)
+                    && (w - want).abs() > 1.0
+                {
+                    widths.insert(g, want);
                 }
             }
             _ => {
@@ -1075,12 +1220,21 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
     };
     let mut s = Stream::default();
     if opentype {
-        let Some(otf) = rewrap_otf(&raw_otf, &newcff) else { return };
+        let Some(otf) = rewrap_otf(&raw_otf, &newcff) else {
+            return;
+        };
         filters::set_stream_data(&mut s, &otf, &[]);
         s.dict.set("Subtype", Object::name("OpenType"));
     } else {
         filters::set_stream_data(&mut s, &newcff, &[]);
-        s.dict.set("Subtype", Object::name(if cf.is_cid() { "CIDFontType0C" } else { "Type1C" }));
+        s.dict.set(
+            "Subtype",
+            Object::name(if cf.is_cid() {
+                "CIDFontType0C"
+            } else {
+                "Type1C"
+            }),
+        );
     }
     let sn = ctx.doc.add(Object::Stream(s));
     if let Some(d) = ctx.doc.get_mut(fdn).and_then(|o| o.as_dict_mut()) {
@@ -1109,7 +1263,11 @@ pub fn rewrap_otf(orig: &[u8], new_cff: &[u8]) -> Option<Vec<u8>> {
             None => tt.advance(g as u16),
         };
         maxadv = maxadv.max(adv);
-        let lsb = if (g as u16) < tt.num_glyphs { tt.lsb(g as u16) } else { 0 };
+        let lsb = if (g as u16) < tt.num_glyphs {
+            tt.lsb(g as u16)
+        } else {
+            0
+        };
         hmtx.extend_from_slice(&adv.to_be_bytes());
         hmtx.extend_from_slice(&lsb.to_be_bytes());
     }
@@ -1126,7 +1284,7 @@ pub fn rewrap_otf(orig: &[u8], new_cff: &[u8]) -> Option<Vec<u8>> {
     maxp[4..6].copy_from_slice(&(n as u16).to_be_bytes());
     let changed_count = n != tt.num_glyphs as usize;
     let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::new();
-    for (tag, _) in tt.tables.iter() {
+    for tag in tt.tables.keys() {
         let data = match tag {
             b"CFF " => new_cff.to_vec(),
             b"hmtx" => hmtx.clone(),

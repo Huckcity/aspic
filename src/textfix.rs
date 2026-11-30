@@ -36,22 +36,36 @@ pub fn drop_codes(ctx: &mut Ctx) {
         if !done.insert(sn) {
             continue;
         }
-        let Some(Object::Stream(s)) = ctx.doc.get(sn) else { continue };
-        let Some(data) = filters::decode_full(s) else { continue };
+        let Some(Object::Stream(s)) = ctx.doc.get(sn) else {
+            continue;
+        };
+        let Some(data) = filters::decode_full(s) else {
+            continue;
+        };
         // font name -> object number in these resources
         let fonts: HashMap<Vec<u8>, ObjNum> = res
             .as_ref()
             .and_then(|r| ctx.doc.resolve_dict(r))
             .and_then(|r| r.get("Font"))
             .and_then(|f| ctx.doc.resolve_dict(f))
-            .map(|f| f.iter().filter_map(|(k, v)| v.as_ref().map(|r| (k.clone(), r))).collect())
+            .map(|f| {
+                f.iter()
+                    .filter_map(|(k, v)| v.as_ref().map(|r| (k.clone(), r)))
+                    .collect()
+            })
             .unwrap_or_default();
         if !fonts.values().any(|f| ctx.drops.contains_key(f)) {
             continue;
         }
         let ops = content::parse(&data);
         let mut out: Vec<Op> = Vec::with_capacity(ops.len());
-        let mut st = TState { font: None, size: 0.0, tc: 0.0, tw: 0.0, tz: 1.0 };
+        let mut st = TState {
+            font: None,
+            size: 0.0,
+            tc: 0.0,
+            tw: 0.0,
+            tz: 1.0,
+        };
         let mut stack: Vec<TState> = Vec::new();
         let mut removed = 0usize;
         for op in ops {
@@ -63,7 +77,11 @@ pub fn drop_codes(ctx: &mut Ctx) {
                     }
                 }
                 b"Tf" => {
-                    st.font = op.args.first().and_then(|o| o.as_name()).and_then(|n| fonts.get(n).copied());
+                    st.font = op
+                        .args
+                        .first()
+                        .and_then(|o| o.as_name())
+                        .and_then(|n| fonts.get(n).copied());
                     st.size = op.args.get(1).and_then(|o| o.as_f64()).unwrap_or(0.0);
                 }
                 b"Tc" => st.tc = op.args.first().and_then(|o| o.as_f64()).unwrap_or(0.0),
@@ -79,7 +97,12 @@ pub fn drop_codes(ctx: &mut Ctx) {
             };
             // normalise to TJ, applying ' and " side effects first
             let arr: Vec<Object> = match op.op.as_slice() {
-                b"TJ" => op.args.first().and_then(|o| o.as_array()).cloned().unwrap_or_default(),
+                b"TJ" => op
+                    .args
+                    .first()
+                    .and_then(|o| o.as_array())
+                    .cloned()
+                    .unwrap_or_default(),
                 b"Tj" => op.args.first().cloned().into_iter().collect(),
                 b"'" => {
                     out.push(Op::new("T*", vec![]));
@@ -141,11 +164,11 @@ pub fn drop_codes(ctx: &mut Ctx) {
             // merge adjacent numbers
             let mut merged: Vec<Object> = Vec::new();
             for x in new_arr {
-                if let (Some(Object::Real(a)), Some(b)) = (merged.last_mut(), x.as_f64()) {
-                    if !matches!(x, Object::String(_)) {
-                        *a += b;
-                        continue;
-                    }
+                if let (Some(Object::Real(a)), Some(b)) = (merged.last_mut(), x.as_f64())
+                    && !matches!(x, Object::String(_))
+                {
+                    *a += b;
+                    continue;
                 }
                 merged.push(match x {
                     Object::Int(i) => Object::Real(i as f64),

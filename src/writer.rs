@@ -24,15 +24,15 @@ pub fn write_real(out: &mut Vec<u8>, r: f64) {
     }
     // shortest representation that round-trips; at most 12 decimals
     let mut s = format!("{r}");
-    if let Some(dot) = s.find('.') {
-        if s.len() - dot - 1 > 12 {
-            s = format!("{r:.12}");
-            while s.ends_with('0') {
-                s.pop();
-            }
-            if s.ends_with('.') {
-                s.pop();
-            }
+    if let Some(dot) = s.find('.')
+        && s.len() - dot - 1 > 12
+    {
+        s = format!("{r:.12}");
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
         }
     }
     if s == "-0" {
@@ -49,7 +49,12 @@ pub fn safe_name(n: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     }
     let h = md5::Md5::digest(n);
     let hex: String = h.iter().take(6).map(|b| format!("{b:02X}")).collect();
-    let prefix: String = n.iter().take_while(|b| b.is_ascii_alphanumeric()).take(40).map(|&b| b as char).collect();
+    let prefix: String = n
+        .iter()
+        .take_while(|b| b.is_ascii_alphanumeric())
+        .take(40)
+        .map(|&b| b as char)
+        .collect();
     std::borrow::Cow::Owned(format!("{prefix}N{hex}").into_bytes())
 }
 
@@ -66,7 +71,10 @@ pub fn write_name(out: &mut Vec<u8>, n: &[u8]) {
 }
 
 pub fn write_string(out: &mut Vec<u8>, s: &[u8]) {
-    let binary = s.iter().filter(|&&b| !(0x20..0x7f).contains(&b) && !matches!(b, b'\n' | b'\r' | b'\t')).count();
+    let binary = s
+        .iter()
+        .filter(|&&b| !(0x20..0x7f).contains(&b) && !matches!(b, b'\n' | b'\r' | b'\t'))
+        .count();
     if binary * 4 > s.len().max(1) {
         out.push(b'<');
         for &b in s {
@@ -132,10 +140,10 @@ fn write_dict(out: &mut Vec<u8>, d: &Dict, map: Option<&HashMap<ObjNum, ObjNum>>
         if v.is_null() {
             continue;
         }
-        if let (Object::Ref(r), Some(m)) = (v, map) {
-            if !m.contains_key(r) {
-                continue;
-            }
+        if let (Object::Ref(r), Some(m)) = (v, map)
+            && !m.contains_key(r)
+        {
+            continue;
         }
         write_name(out, k);
         out.push(b' ');
@@ -171,7 +179,9 @@ pub fn reachable(doc: &Document) -> Vec<ObjNum> {
         }
     }
     while let Some(n) = q.pop_front() {
-        let Some(o) = doc.objects.get(&n) else { continue };
+        let Some(o) = doc.objects.get(&n) else {
+            continue;
+        };
         order.push(n);
         let mut refs = Vec::new();
         collect_refs(o, &mut refs);

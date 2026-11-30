@@ -49,7 +49,11 @@ fn collect_inputs(p: &Path, out: &mut Vec<PathBuf>) {
             for e in v {
                 if e.is_dir() {
                     collect_inputs(&e, out);
-                } else if e.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("pdf")) {
+                } else if e
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| x.eq_ignore_ascii_case("pdf"))
+                {
                     out.push(e);
                 }
             }
@@ -79,7 +83,9 @@ fn main() -> ExitCode {
     let mut report = false;
     let mut report_json: Option<String> = None;
     let mut quiet = false;
-    let mut jobs = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let mut jobs = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
     let mut i = 1;
     while i < args.len() {
         let a = args[i].as_str();
@@ -92,7 +98,10 @@ fn main() -> ExitCode {
                 Some(v) => output = Some(PathBuf::from(v)),
                 None => return usage("--output needs a path"),
             },
-            "--part" => match val().and_then(|s| s.parse::<u8>().ok()).filter(|p| (1..=3).contains(p)) {
+            "--part" => match val()
+                .and_then(|s| s.parse::<u8>().ok())
+                .filter(|p| (1..=3).contains(p))
+            {
                 Some(p) => opts.part = p,
                 None => return usage("--part must be 1, 2 or 3"),
             },
@@ -106,7 +115,10 @@ fn main() -> ExitCode {
                 None => return usage("--font-dir needs a directory"),
             },
             "--no-system-fonts" => opts.system_fonts = false,
-            "-j" | "--jobs" => match val().and_then(|s| s.parse::<usize>().ok()).filter(|&n| n > 0) {
+            "-j" | "--jobs" => match val()
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&n| n > 0)
+            {
                 Some(n) => jobs = n,
                 None => return usage("--jobs needs a number"),
             },
@@ -114,24 +126,57 @@ fn main() -> ExitCode {
             "--report-json" => report_json = val(),
             "-q" | "--quiet" => quiet = true,
             "--attach" => {
-                let Some(spec) = val() else { return usage("--attach needs a file") };
+                let Some(spec) = val() else {
+                    return usage("--attach needs a file");
+                };
                 let (path, rel) = match spec.rsplit_once(':') {
-                    Some((p, r)) if ["Source", "Data", "Alternative", "Supplement", "Unspecified"].contains(&r) => (p.to_string(), r.to_string()),
+                    Some((p, r))
+                        if ["Source", "Data", "Alternative", "Supplement", "Unspecified"]
+                            .contains(&r) =>
+                    {
+                        (p.to_string(), r.to_string())
+                    }
                     _ => (spec.clone(), "Unspecified".to_string()),
                 };
-                let Ok(data) = std::fs::read(&path) else { return usage(&format!("cannot read {path}")) };
-                let name = Path::new(&path).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or(path.clone());
-                opts.attachments.push(aspic::attach::Attachment { mime: aspic::attach::mime_for(&name).into(), name, data, relationship: rel, description: String::new() });
+                let Ok(data) = std::fs::read(&path) else {
+                    return usage(&format!("cannot read {path}"));
+                };
+                let name = Path::new(&path)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or(path.clone());
+                opts.attachments.push(aspic::attach::Attachment {
+                    mime: aspic::attach::mime_for(&name).into(),
+                    name,
+                    data,
+                    relationship: rel,
+                    description: String::new(),
+                });
                 opts.part = 3;
             }
             "--facturx" | "--zugferd" | "--xrechnung" => {
-                let Some(path) = val() else { return usage("--facturx needs an XML file") };
-                let Ok(data) = std::fs::read(&path) else { return usage(&format!("cannot read {path}")) };
-                let Some(level) = aspic::attach::facturx_level(&data) else {
-                    return usage(&format!("{path} is not a Cross Industry Invoice (Factur-X / ZUGFeRD)"));
+                let Some(path) = val() else {
+                    return usage("--facturx needs an XML file");
                 };
-                let name = if level == "XRECHNUNG" { "xrechnung.xml" } else { "factur-x.xml" }.to_string();
-                let rel = if level == "MINIMUM" || level == "BASIC WL" { "Data" } else { "Alternative" };
+                let Ok(data) = std::fs::read(&path) else {
+                    return usage(&format!("cannot read {path}"));
+                };
+                let Some(level) = aspic::attach::facturx_level(&data) else {
+                    return usage(&format!(
+                        "{path} is not a Cross Industry Invoice (Factur-X / ZUGFeRD)"
+                    ));
+                };
+                let name = if level == "XRECHNUNG" {
+                    "xrechnung.xml"
+                } else {
+                    "factur-x.xml"
+                }
+                .to_string();
+                let rel = if level == "MINIMUM" || level == "BASIC WL" {
+                    "Data"
+                } else {
+                    "Alternative"
+                };
                 opts.attachments.push(aspic::attach::Attachment {
                     name: name.clone(),
                     data,
@@ -139,7 +184,10 @@ fn main() -> ExitCode {
                     relationship: rel.into(),
                     description: "Factur-X/ZUGFeRD invoice".into(),
                 });
-                opts.facturx = Some(aspic::attach::FacturX { level, file_name: name });
+                opts.facturx = Some(aspic::attach::FacturX {
+                    level,
+                    file_name: name,
+                });
                 opts.part = 3;
             }
             s if s.starts_with('-') => return usage(&format!("unknown option `{s}`")),
@@ -153,7 +201,9 @@ fn main() -> ExitCode {
     if (!opts.attachments.is_empty()) && opts.part != 3 {
         return usage("attachments need --part 3");
     }
-    let Some(output) = output else { return usage("missing --output") };
+    let Some(output) = output else {
+        return usage("missing --output");
+    };
     if inputs.is_empty() {
         return usage("no input files");
     }
@@ -177,10 +227,16 @@ fn main() -> ExitCode {
                 Some(b) => f.strip_prefix(b).unwrap().to_path_buf(),
                 None => PathBuf::from(f.file_name().unwrap()),
             };
-            work.push(Job { input: f.clone(), output: output.join(rel) });
+            work.push(Job {
+                input: f.clone(),
+                output: output.join(rel),
+            });
         }
     } else {
-        work.push(Job { input: files[0].clone(), output: output.clone() });
+        work.push(Job {
+            input: files[0].clone(),
+            output: output.clone(),
+        });
     }
     let opts = Arc::new(opts);
     let queue = Arc::new(Mutex::new(work.into_iter().rev().collect::<Vec<_>>()));
@@ -190,48 +246,69 @@ fn main() -> ExitCode {
     let single = !many;
     let threads: Vec<_> = (0..jobs.min(total))
         .map(|_| {
-            let (queue, opts, failed, done) = (queue.clone(), opts.clone(), failed.clone(), done.clone());
+            let (queue, opts, failed, done) =
+                (queue.clone(), opts.clone(), failed.clone(), done.clone());
             let report_json = report_json.clone();
-            std::thread::spawn(move || loop {
-                let Some(job) = queue.lock().unwrap().pop() else { break };
-                let res = std::fs::read(&job.input).map_err(|e| e.to_string()).and_then(|data| aspic::convert(&data, &opts).map_err(|e| e.to_string()));
-                let n = done.fetch_add(1, Ordering::SeqCst) + 1;
-                match res {
-                    Ok((pdf, rep)) => {
-                        if let Some(parent) = job.output.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        if let Err(e) = std::fs::write(&job.output, pdf) {
-                            eprintln!("error: {}: {e}", job.output.display());
-                            failed.fetch_add(1, Ordering::SeqCst);
-                            continue;
-                        }
-                        if single {
-                            if let Some(p) = &report_json {
+            std::thread::spawn(move || {
+                loop {
+                    let Some(job) = queue.lock().unwrap().pop() else {
+                        break;
+                    };
+                    let res = std::fs::read(&job.input)
+                        .map_err(|e| e.to_string())
+                        .and_then(|data| aspic::convert(&data, &opts).map_err(|e| e.to_string()));
+                    let n = done.fetch_add(1, Ordering::SeqCst) + 1;
+                    match res {
+                        Ok((pdf, rep)) => {
+                            if let Some(parent) = job.output.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
+                            if let Err(e) = std::fs::write(&job.output, pdf) {
+                                eprintln!("error: {}: {e}", job.output.display());
+                                failed.fetch_add(1, Ordering::SeqCst);
+                                continue;
+                            }
+                            if single && let Some(p) = &report_json {
                                 let _ = std::fs::write(p, rep.to_json());
                             }
-                        }
-                        if !quiet {
-                            let subs = rep.fixes.iter().filter(|(k, _)| k.contains("substitute")).map(|(_, v)| v).sum::<usize>();
-                            let note = if subs > 0 { format!(" ({subs} missing fonts substituted)") } else { String::new() };
-                            if single {
-                                println!("{} -> {}: PDF/A-{}{}{}", job.input.display(), job.output.display(), opts.part, opts.conformance.to_ascii_lowercase(), note);
-                            } else {
-                                println!("[{n}/{total}] {}{}", job.input.display(), note);
+                            if !quiet {
+                                let subs = rep
+                                    .fixes
+                                    .iter()
+                                    .filter(|(k, _)| k.contains("substitute"))
+                                    .map(|(_, v)| v)
+                                    .sum::<usize>();
+                                let note = if subs > 0 {
+                                    format!(" ({subs} missing fonts substituted)")
+                                } else {
+                                    String::new()
+                                };
+                                if single {
+                                    println!(
+                                        "{} -> {}: PDF/A-{}{}{}",
+                                        job.input.display(),
+                                        job.output.display(),
+                                        opts.part,
+                                        opts.conformance.to_ascii_lowercase(),
+                                        note
+                                    );
+                                } else {
+                                    println!("[{n}/{total}] {}{}", job.input.display(), note);
+                                }
+                            }
+                            if report {
+                                for (k, v) in &rep.fixes {
+                                    println!("    {v:6}  {k}");
+                                }
+                                for w in &rep.warnings {
+                                    println!("    warning: {w}");
+                                }
                             }
                         }
-                        if report {
-                            for (k, v) in &rep.fixes {
-                                println!("    {v:6}  {k}");
-                            }
-                            for w in &rep.warnings {
-                                println!("    warning: {w}");
-                            }
+                        Err(e) => {
+                            eprintln!("error: {}: {e}", job.input.display());
+                            failed.fetch_add(1, Ordering::SeqCst);
                         }
-                    }
-                    Err(e) => {
-                        eprintln!("error: {}: {e}", job.input.display());
-                        failed.fetch_add(1, Ordering::SeqCst);
                     }
                 }
             })
@@ -244,5 +321,9 @@ fn main() -> ExitCode {
     if many && !quiet {
         println!("{} converted, {f} failed", total - f);
     }
-    if f > 0 { ExitCode::from(1) } else { ExitCode::SUCCESS }
+    if f > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
 }

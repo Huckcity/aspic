@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug)]
 enum Entry {
-    Offset(usize, u16),
+    Offset(usize, #[allow(dead_code)] u16),
     Compressed(u32, u32),
 }
 
@@ -37,7 +37,9 @@ impl std::fmt::Display for LoadError {
         match self {
             LoadError::NotPdf => write!(f, "not a PDF file"),
             LoadError::NoCatalog => write!(f, "no document catalog found"),
-            LoadError::Encrypted(s) => write!(f, "encrypted with a password or unsupported handler: {s}"),
+            LoadError::Encrypted(s) => {
+                write!(f, "encrypted with a password or unsupported handler: {s}")
+            }
         }
     }
 }
@@ -54,7 +56,10 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if from >= hay.len() || needle.is_empty() {
         return None;
     }
-    hay[from..].windows(needle.len()).position(|w| w == needle).map(|p| p + from)
+    hay[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| p + from)
 }
 
 fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -80,7 +85,10 @@ impl<'a> Loader<'a> {
                     } else {
                         // look for a nearby "xref" keyword (off-by-some offsets)
                         let lo = pos.saturating_sub(64);
-                        match find(self.data, b"xref", lo).filter(|&p| p < pos + 64).and_then(|p| self.try_xref_at(p)) {
+                        match find(self.data, b"xref", lo)
+                            .filter(|&p| p < pos + 64)
+                            .and_then(|p| self.try_xref_at(p))
+                        {
                             Some(t) => t,
                             None => break,
                         }
@@ -93,15 +101,18 @@ impl<'a> Loader<'a> {
                 first = false;
             } else {
                 for (k, v) in t.iter() {
-                    if !self.trailer.has(std::str::from_utf8(k).unwrap_or("")) && k != b"Prev" && k != b"XRefStm" {
+                    if !self.trailer.has(std::str::from_utf8(k).unwrap_or(""))
+                        && k != b"Prev"
+                        && k != b"XRefStm"
+                    {
                         self.trailer.set_raw(k.clone(), v.clone());
                     }
                 }
             }
-            if let Some(xs) = t.get("XRefStm").and_then(|o| o.as_i64()) {
-                if xs > 0 {
-                    let _ = self.try_xref_at(xs as usize + self.base);
-                }
+            if let Some(xs) = t.get("XRefStm").and_then(|o| o.as_i64())
+                && xs > 0
+            {
+                let _ = self.try_xref_at(xs as usize + self.base);
             }
             match t.get("Prev").and_then(|o| o.as_i64()) {
                 Some(p) if p > 0 && (p as usize) < self.data.len() => off = p as usize,
@@ -127,7 +138,9 @@ impl<'a> Loader<'a> {
                 let save = lex.pos;
                 match lex.next() {
                     Some(Token::Int(first)) => {
-                        let Some(Token::Int(count)) = lex.next() else { return None };
+                        let Some(Token::Int(count)) = lex.next() else {
+                            return None;
+                        };
                         if first < 0 || !(0..=10_000_000).contains(&count) {
                             return None;
                         }
@@ -136,11 +149,17 @@ impl<'a> Loader<'a> {
                             let o = lex.next();
                             let g = lex.next();
                             let k = lex.next();
-                            let (Some(Token::Int(o)), Some(Token::Int(g)), Some(Token::Keyword(k))) = (o, g, k) else {
+                            let (Some(Token::Int(o)), Some(Token::Int(g)), Some(Token::Keyword(k))) =
+                                (o, g, k)
+                            else {
                                 return None;
                             };
                             let used = k == b"n";
-                            entries.push((num, Entry::Offset(o.max(0) as usize, g.clamp(0, 65535) as u16), used));
+                            entries.push((
+                                num,
+                                Entry::Offset(o.max(0) as usize, g.clamp(0, 65535) as u16),
+                                used,
+                            ));
                             num += 1;
                         }
                     }
@@ -163,10 +182,10 @@ impl<'a> Loader<'a> {
             // (the classic off-by-one), detected when entry 0 is "in use".
             for (num, e, used) in entries {
                 if used {
-                    if let Entry::Offset(o, _) = e {
-                        if o == 0 {
-                            continue;
-                        }
+                    if let Entry::Offset(o, _) = e
+                        && o == 0
+                    {
+                        continue;
                     }
                     self.xref.entry(num).or_insert(e);
                 } else {
@@ -230,11 +249,15 @@ impl<'a> Loader<'a> {
                     }
                     1 => {
                         if f2 > 0 {
-                            self.xref.entry(num).or_insert(Entry::Offset(f2 as usize, f3 as u16));
+                            self.xref
+                                .entry(num)
+                                .or_insert(Entry::Offset(f2 as usize, f3 as u16));
                         }
                     }
                     2 => {
-                        self.xref.entry(num).or_insert(Entry::Compressed(f2 as u32, f3 as u32));
+                        self.xref
+                            .entry(num)
+                            .or_insert(Entry::Compressed(f2 as u32, f3 as u32));
                     }
                     _ => {}
                 }
@@ -246,8 +269,12 @@ impl<'a> Loader<'a> {
     /// Parse "n g obj ... endobj" at `pos`.
     fn parse_indirect_at(&self, pos: usize) -> Option<(u32, u16, Object, usize)> {
         let mut p = ObjParser::new(self.data, pos);
-        let Some(Token::Int(num)) = p.next_token() else { return None };
-        let Some(Token::Int(gn)) = p.next_token() else { return None };
+        let Some(Token::Int(num)) = p.next_token() else {
+            return None;
+        };
+        let Some(Token::Int(gn)) = p.next_token() else {
+            return None;
+        };
         match p.next_token() {
             Some(Token::Keyword(k)) if k == b"obj" => {}
             _ => return None,
@@ -263,21 +290,30 @@ impl<'a> Loader<'a> {
         };
         // stream?
         let after = p.next_token();
-        if let (Some(Token::Keyword(k)), Object::Dict(d)) = (&after, &obj) {
-            if k == b"stream" && p.clear_peek() {
-                let mut sp = p.pos();
-                // skip EOL after "stream"
-                if self.data.get(sp) == Some(&b'\r') {
-                    sp += 1;
-                }
-                if self.data.get(sp) == Some(&b'\n') {
-                    sp += 1;
-                }
-                let len = self.stream_length(d);
-                let data = self.stream_data(sp, len);
-                let end = sp + data.len();
-                return Some((num as u32, gn.clamp(0, 65535) as u16, Object::Stream(Stream { dict: d.clone(), data }), end));
+        if let (Some(Token::Keyword(k)), Object::Dict(d)) = (&after, &obj)
+            && k == b"stream"
+            && p.clear_peek()
+        {
+            let mut sp = p.pos();
+            // skip EOL after "stream"
+            if self.data.get(sp) == Some(&b'\r') {
+                sp += 1;
             }
+            if self.data.get(sp) == Some(&b'\n') {
+                sp += 1;
+            }
+            let len = self.stream_length(d);
+            let data = self.stream_data(sp, len);
+            let end = sp + data.len();
+            return Some((
+                num as u32,
+                gn.clamp(0, 65535) as u16,
+                Object::Stream(Stream {
+                    dict: d.clone(),
+                    data,
+                }),
+                end,
+            ));
         }
         Some((num as u32, gn.clamp(0, 65535) as u16, obj, p.pos()))
     }
@@ -292,10 +328,10 @@ impl<'a> Loader<'a> {
                     let _ = p.next_token();
                     let _ = p.next_token();
                     let _ = p.next_token();
-                    if let Some(Token::Int(i)) = p.next_token() {
-                        if i >= 0 {
-                            return Some(i as usize);
-                        }
+                    if let Some(Token::Int(i)) = p.next_token()
+                        && i >= 0
+                    {
+                        return Some(i as usize);
                     }
                 }
                 None
@@ -328,10 +364,10 @@ impl<'a> Loader<'a> {
             e -= 1;
         }
         // Some writers forget the EOL; also guard against "endobj" before endstream
-        if let Some(eo) = find(&d[..end], b"endobj", start) {
-            if eo < e {
-                e = eo;
-            }
+        if let Some(eo) = find(&d[..end], b"endobj", start)
+            && eo < e
+        {
+            e = eo;
         }
         d[start..e.max(start)].to_vec()
     }
@@ -403,17 +439,23 @@ impl Document {
             let v = &data[base + 5..(base + 8).min(data.len())];
             String::from_utf8_lossy(v).trim().to_string()
         };
-        let mut ld = Loader { data, base, xref: HashMap::new(), trailer: Dict::new(), warnings: Vec::new() };
+        let mut ld = Loader {
+            data,
+            base,
+            xref: HashMap::new(),
+            trailer: Dict::new(),
+            warnings: Vec::new(),
+        };
         let mut repaired = false;
         let tail_from = data.len().saturating_sub(4096);
         let sx = rfind(&data[tail_from..], b"startxref").map(|p| p + tail_from);
         let mut xref_ok = false;
         if let Some(sx) = sx {
             let mut lex = Lexer::new(data, sx + 9);
-            if let Some(Token::Int(off)) = lex.next() {
-                if off >= 0 {
-                    xref_ok = ld.parse_xref_chain(off as usize);
-                }
+            if let Some(Token::Int(off)) = lex.next()
+                && off >= 0
+            {
+                xref_ok = ld.parse_xref_chain(off as usize);
             }
         }
         // Load objects
@@ -436,17 +478,19 @@ impl Document {
         let need_scan = !xref_ok || bad > 0 || !ld.trailer.has("Root");
         if need_scan {
             repaired = true;
-            ld.warnings.push(format!("cross-reference damaged ({bad} bad entries); rebuilt by scanning"));
+            ld.warnings.push(format!(
+                "cross-reference damaged ({bad} bad entries); rebuilt by scanning"
+            ));
             let scanned = ld.scan_objects();
             for (num, pos) in scanned {
                 let known_good = objects.contains_key(&num) && xref_ok;
                 if known_good {
                     continue;
                 }
-                if let Some((n, g, o, _)) = ld.parse_indirect_at(pos) {
-                    if n == num {
-                        objects.insert(n, (g, o));
-                    }
+                if let Some((n, g, o, _)) = ld.parse_indirect_at(pos)
+                    && n == num
+                {
+                    objects.insert(n, (g, o));
                 }
             }
             if !ld.trailer.has("Root") {
@@ -462,15 +506,15 @@ impl Document {
                     }
                 }
                 // xref streams carry trailer keys
-                for (_, (_, o)) in objects.iter() {
-                    if let Object::Stream(s) = o {
-                        if s.dict.is_type("XRef") {
-                            for k in ["Root", "Info", "ID", "Encrypt"] {
-                                if !ld.trailer.has(k) {
-                                    if let Some(v) = s.dict.get(k) {
-                                        ld.trailer.set(k, v.clone());
-                                    }
-                                }
+                for (_, o) in objects.values() {
+                    if let Object::Stream(s) = o
+                        && s.dict.is_type("XRef")
+                    {
+                        for k in ["Root", "Info", "ID", "Encrypt"] {
+                            if !ld.trailer.has(k)
+                                && let Some(v) = s.dict.get(k)
+                            {
+                                ld.trailer.set(k, v.clone());
                             }
                         }
                     }
@@ -483,12 +527,13 @@ impl Document {
                 .and_then(|o| o.as_ref())
                 .and_then(|r| objects.get(&r))
                 .is_some_and(|(_, o)| o.as_dict().is_some_and(|d| d.has("Pages")));
-            if !root_ok {
-                if let Some((n, _)) = objects.iter().rev().find(|(_, (_, o))| {
-                    o.as_dict().is_some_and(|d| d.is_type("Catalog") && d.has("Pages"))
-                }) {
-                    ld.trailer.set("Root", Object::Ref(*n));
-                }
+            if !root_ok
+                && let Some((n, _)) = objects.iter().rev().find(|(_, (_, o))| {
+                    o.as_dict()
+                        .is_some_and(|d| d.is_type("Catalog") && d.has("Pages"))
+                })
+            {
+                ld.trailer.set("Root", Object::Ref(*n));
             }
         }
 
@@ -525,7 +570,10 @@ impl Document {
                         .collect::<String>()
                         .into_bytes()
                 } else {
-                    password.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+                    password
+                        .chars()
+                        .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
+                        .collect()
                 };
                 match Decryptor::new(&enc, &id0, &pw) {
                     Some(d) => {
@@ -535,7 +583,9 @@ impl Document {
                     None => {
                         return Err(LoadError::Encrypted(format!(
                             "{} V{} R{}",
-                            enc.name("Filter").map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default(),
+                            enc.name("Filter")
+                                .map(|n| String::from_utf8_lossy(n).into_owned())
+                                .unwrap_or_default(),
                             enc.get("V").and_then(|o| o.as_i64()).unwrap_or(0),
                             r
                         )));
@@ -555,7 +605,9 @@ impl Document {
                     let is_meta = s.dict.is_type("Metadata");
                     if !(is_meta && !dec.encrypt_metadata) {
                         // Crypt filter with Identity name means not encrypted
-                        let identity = filters::filters(&s.dict).first().is_some_and(|f| f == b"Crypt");
+                        let identity = filters::filters(&s.dict)
+                            .first()
+                            .is_some_and(|f| f == b"Crypt");
                         if !identity {
                             s.data = dec.decrypt_stream(*num, *gn, &s.data);
                         }
@@ -571,25 +623,41 @@ impl Document {
         if need_scan {
             // also unpack every object stream we found by scanning
             for (n, (_, o)) in objects.iter() {
-                if let Object::Stream(s) = o {
-                    if s.dict.is_type("ObjStm") {
-                        stm_nums.push(*n);
-                    }
+                if let Object::Stream(s) = o
+                    && s.dict.is_type("ObjStm")
+                {
+                    stm_nums.push(*n);
                 }
             }
         }
         stm_nums.sort_unstable();
         stm_nums.dedup();
         for stm in stm_nums {
-            let Some((_, Object::Stream(s))) = objects.get(&stm) else { continue };
-            let Some(dec) = filters::decode_full(s) else { continue };
-            let n = s.dict.get("N").and_then(|o| o.as_i64()).unwrap_or(0).clamp(0, 1_000_000) as usize;
-            let first = s.dict.get("First").and_then(|o| o.as_i64()).unwrap_or(0).max(0) as usize;
+            let Some((_, Object::Stream(s))) = objects.get(&stm) else {
+                continue;
+            };
+            let Some(dec) = filters::decode_full(s) else {
+                continue;
+            };
+            let n = s
+                .dict
+                .get("N")
+                .and_then(|o| o.as_i64())
+                .unwrap_or(0)
+                .clamp(0, 1_000_000) as usize;
+            let first = s
+                .dict
+                .get("First")
+                .and_then(|o| o.as_i64())
+                .unwrap_or(0)
+                .max(0) as usize;
             let mut lex = Lexer::new(&dec, 0);
             let mut hdr = Vec::with_capacity(n);
             for _ in 0..n {
                 match (lex.next(), lex.next()) {
-                    (Some(Token::Int(num)), Some(Token::Int(off))) => hdr.push((num.max(0) as u32, off.max(0) as usize)),
+                    (Some(Token::Int(num)), Some(Token::Int(off))) => {
+                        hdr.push((num.max(0) as u32, off.max(0) as usize))
+                    }
                     _ => break,
                 }
             }
@@ -607,7 +675,10 @@ impl Document {
                 continue;
             }
             if let Some(list) = objstm_cache.get(stm) {
-                let found = list.get(*idx as usize).filter(|(n, _)| n == num).or_else(|| list.iter().find(|(n, _)| n == num));
+                let found = list
+                    .get(*idx as usize)
+                    .filter(|(n, _)| n == num)
+                    .or_else(|| list.iter().find(|(n, _)| n == num));
                 if let Some((_, o)) = found {
                     objects.insert(*num, (0, o.clone()));
                 }
@@ -639,7 +710,7 @@ impl Document {
                 }
             }
             let mut all = Vec::new();
-            for (_, (_, o)) in objects.iter() {
+            for (_, o) in objects.values() {
                 refs(o, &mut all);
             }
             for (_, v) in ld.trailer.iter() {
@@ -647,7 +718,10 @@ impl Document {
             }
             all.sort_unstable();
             all.dedup();
-            let dangling: Vec<u32> = all.into_iter().filter(|r| !objects.contains_key(r) && Some(*r) != enc_ref).collect();
+            let dangling: Vec<u32> = all
+                .into_iter()
+                .filter(|r| !objects.contains_key(r) && Some(*r) != enc_ref)
+                .collect();
             if !dangling.is_empty() && !need_scan {
                 let scanned = ld.scan_objects();
                 missing.extend(dangling.into_iter().filter(|r| scanned.contains_key(r)));
@@ -655,24 +729,26 @@ impl Document {
         }
         if !missing.is_empty() {
             if !repaired {
-                ld.warnings.push(format!("{} objects missing from the cross-reference; recovered by scanning", missing.len()));
+                ld.warnings.push(format!(
+                    "{} objects missing from the cross-reference; recovered by scanning",
+                    missing.len()
+                ));
             }
             repaired = true;
             let scanned = ld.scan_objects();
             for n in missing {
-                if let Some(&pos) = scanned.get(&n) {
-                    if let Some((num, g, o, _)) = ld.parse_indirect_at(pos) {
-                        if num == n {
-                            let mut o = o;
-                            if let Some(dec) = &decryptor {
-                                if let Object::Stream(s) = &mut o {
-                                    s.data = dec.decrypt_stream(num, g, &s.data);
-                                }
-                                dec.decrypt_strings(num, g, &mut o);
-                            }
-                            objects.insert(n, (g, o));
+                if let Some(&pos) = scanned.get(&n)
+                    && let Some((num, g, o, _)) = ld.parse_indirect_at(pos)
+                    && num == n
+                {
+                    let mut o = o;
+                    if let Some(dec) = &decryptor {
+                        if let Object::Stream(s) = &mut o {
+                            s.data = dec.decrypt_stream(num, g, &s.data);
                         }
+                        dec.decrypt_strings(num, g, &mut o);
                     }
+                    objects.insert(n, (g, o));
                 }
             }
         }
@@ -751,14 +827,19 @@ impl Document {
     }
 
     pub fn add(&mut self, o: impl Into<Object>) -> ObjNum {
-        let n = self.next_num.max(self.objects.keys().next_back().copied().unwrap_or(0) + 1);
+        let n = self
+            .next_num
+            .max(self.objects.keys().next_back().copied().unwrap_or(0) + 1);
         self.next_num = n + 1;
         self.objects.insert(n, o.into());
         n
     }
 
     pub fn catalog(&self) -> &Dict {
-        self.catalog_num().and_then(|n| self.objects.get(&n)).and_then(|o| o.as_dict()).unwrap()
+        self.catalog_num()
+            .and_then(|n| self.objects.get(&n))
+            .and_then(|o| o.as_dict())
+            .unwrap()
     }
 
     pub fn catalog_mut(&mut self) -> &mut Dict {
@@ -770,19 +851,30 @@ impl Document {
     /// Kids are moved into indirect objects first.
     pub fn pages(&self) -> Vec<ObjNum> {
         let mut out = Vec::new();
-        let Some(root) = self.catalog().get("Pages").and_then(|o| o.as_ref()) else { return out };
+        let Some(root) = self.catalog().get("Pages").and_then(|o| o.as_ref()) else {
+            return out;
+        };
         let mut seen = HashSet::new();
         self.walk_pages(root, &mut out, &mut seen, 0);
         out
     }
 
-    fn walk_pages(&self, n: ObjNum, out: &mut Vec<ObjNum>, seen: &mut HashSet<ObjNum>, depth: usize) {
+    fn walk_pages(
+        &self,
+        n: ObjNum,
+        out: &mut Vec<ObjNum>,
+        seen: &mut HashSet<ObjNum>,
+        depth: usize,
+    ) {
         if depth > 64 || !seen.insert(n) {
             return;
         }
-        let Some(d) = self.get(n).and_then(|o| o.as_dict()) else { return };
+        let Some(d) = self.get(n).and_then(|o| o.as_dict()) else {
+            return;
+        };
         let kids = d.get("Kids").map(|k| self.resolve(k));
-        let is_pages = d.is_type("Pages") || (!d.is_type("Page") && kids.is_some_and(|k| k.as_array().is_some()));
+        let is_pages = d.is_type("Pages")
+            || (!d.is_type("Page") && kids.is_some_and(|k| k.as_array().is_some()));
         if is_pages {
             if let Some(Object::Array(kids)) = kids {
                 for k in kids {
@@ -799,7 +891,9 @@ impl Document {
     /// Make the page tree flat-safe: move direct page dicts into indirect
     /// objects and push inherited attributes down to every page.
     pub fn normalize_page_tree(&mut self) {
-        let Some(root) = self.catalog().get("Pages").cloned() else { return };
+        let Some(root) = self.catalog().get("Pages").cloned() else {
+            return;
+        };
         let root = match root {
             Object::Ref(r) => r,
             Object::Dict(d) => {
@@ -827,7 +921,8 @@ impl Document {
                 // nothing usable: keep the file valid with one blank page
                 let p = self.add(Object::Dict(Dict::new()));
                 pages.push((p, Dict::new()));
-                self.warnings.push("no readable pages; wrote a blank page".into());
+                self.warnings
+                    .push("no readable pages; wrote a blank page".into());
             }
         }
         // the root itself may be a page (catalog pointing straight at it)
@@ -841,17 +936,27 @@ impl Document {
         // Rebuild a flat page tree under the root
         let mut kids = Vec::new();
         for (n, inherited) in &pages {
-            let Some(Object::Dict(pd)) = self.objects.get(n).cloned() else { continue };
+            let Some(Object::Dict(pd)) = self.objects.get(n).cloned() else {
+                continue;
+            };
             let mut pd = pd;
             for key in ["Resources", "MediaBox", "CropBox", "Rotate"] {
-                if !pd.has(key) {
-                    if let Some(v) = inherited.get(key) {
-                        pd.set(key, v.clone());
-                    }
+                if !pd.has(key)
+                    && let Some(v) = inherited.get(key)
+                {
+                    pd.set(key, v.clone());
                 }
             }
             if !pd.has("MediaBox") {
-                pd.set("MediaBox", vec![Object::Int(0), Object::Int(0), Object::Int(612), Object::Int(792)]);
+                pd.set(
+                    "MediaBox",
+                    vec![
+                        Object::Int(0),
+                        Object::Int(0),
+                        Object::Int(612),
+                        Object::Int(792),
+                    ],
+                );
             }
             if !pd.has("Resources") {
                 pd.set("Resources", Dict::new());
@@ -879,9 +984,12 @@ impl Document {
         if depth > 64 || !seen.insert(n) {
             return;
         }
-        let Some(d) = self.get(n).and_then(|o| o.as_dict()).cloned() else { return };
+        let Some(d) = self.get(n).and_then(|o| o.as_dict()).cloned() else {
+            return;
+        };
         let kids = d.get("Kids").map(|k| self.resolve(k).clone());
-        let is_pages = d.is_type("Pages") || (!d.is_type("Page") && kids.as_ref().is_some_and(|k| k.as_array().is_some()));
+        let is_pages = d.is_type("Pages")
+            || (!d.is_type("Page") && kids.as_ref().is_some_and(|k| k.as_array().is_some()));
         if is_pages {
             let mut inh = inherited;
             for key in ["Resources", "MediaBox", "CropBox", "Rotate"] {
@@ -901,7 +1009,8 @@ impl Document {
                     }
                 }
             }
-        } else if d.has("Contents") || d.is_type("Page") || d.has("MediaBox") || d.has("Resources") {
+        } else if d.has("Contents") || d.is_type("Page") || d.has("MediaBox") || d.has("Resources")
+        {
             out.push((n, inherited));
         }
     }

@@ -54,9 +54,13 @@ pub fn facturx_level(xml: &[u8]) -> Option<String> {
     let lower = s.to_ascii_lowercase();
     let lvl = if lower.contains("xrechnung") {
         "XRECHNUNG"
-    } else if lower.contains("urn:factur-x.eu:1p0:minimum") || lower.contains("zugferd.de:2p0:minimum") {
+    } else if lower.contains("urn:factur-x.eu:1p0:minimum")
+        || lower.contains("zugferd.de:2p0:minimum")
+    {
         "MINIMUM"
-    } else if lower.contains("urn:factur-x.eu:1p0:basicwl") || lower.contains("zugferd.de:2p0:basicwl") {
+    } else if lower.contains("urn:factur-x.eu:1p0:basicwl")
+        || lower.contains("zugferd.de:2p0:basicwl")
+    {
         "BASIC WL"
     } else if lower.contains("1p0:basic") || lower.contains("zugferd.de:2p0:basic") {
         "BASIC"
@@ -72,7 +76,8 @@ fn file_spec(ctx: &mut Ctx, a: &Attachment) -> ObjNum {
     let mut ef = Stream::default();
     filters::set_stream_data(&mut ef, &a.data, &[]);
     ef.dict.set("Type", Object::name("EmbeddedFile"));
-    ef.dict.set("Subtype", Object::Name(a.mime.as_bytes().to_vec()));
+    ef.dict
+        .set("Subtype", Object::Name(a.mime.as_bytes().to_vec()));
     let now = PdfDate::now().to_pdf();
     ef.dict.set("Params", crate::dict! { "Size" => a.data.len() as i64, "ModDate" => Object::String(now.into_bytes()) });
     let efn = ctx.doc.add(Object::Stream(ef));
@@ -80,9 +85,18 @@ fn file_spec(ctx: &mut Ctx, a: &Attachment) -> ObjNum {
     fs.set("Type", Object::name("Filespec"));
     fs.set("F", Object::String(crate::xmp::encode_text(&a.name)));
     fs.set("UF", Object::String(crate::xmp::encode_text(&a.name)));
-    fs.set("Desc", Object::String(crate::xmp::encode_text(&a.description)));
-    fs.set("AFRelationship", Object::Name(a.relationship.as_bytes().to_vec()));
-    fs.set("EF", crate::dict! { "F" => Object::Ref(efn), "UF" => Object::Ref(efn) });
+    fs.set(
+        "Desc",
+        Object::String(crate::xmp::encode_text(&a.description)),
+    );
+    fs.set(
+        "AFRelationship",
+        Object::Name(a.relationship.as_bytes().to_vec()),
+    );
+    fs.set(
+        "EF",
+        crate::dict! { "F" => Object::Ref(efn), "UF" => Object::Ref(efn) },
+    );
     ctx.doc.add(Object::Dict(fs))
 }
 
@@ -95,7 +109,9 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
     // existing file specifications with embedded files
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     for n in nums {
-        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
         if !(d.is_type("Filespec") || d.has("EF")) || !d.has("EF") {
             continue;
         }
@@ -119,13 +135,14 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
         // embedded file streams need a MIME subtype
         if let Some(ef) = d.get("EF").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
             for (_, v) in ef.iter() {
-                if let Object::Ref(r) = v {
-                    if let Some(Object::Stream(s)) = ctx.doc.get_mut(*r) {
-                        if s.dict.name("Subtype").is_none() {
-                            s.dict.set("Subtype", Object::Name(mime_for(&name).as_bytes().to_vec()));
-                        }
-                        s.dict.set("Type", Object::name("EmbeddedFile"));
+                if let Object::Ref(r) = v
+                    && let Some(Object::Stream(s)) = ctx.doc.get_mut(*r)
+                {
+                    if s.dict.name("Subtype").is_none() {
+                        s.dict
+                            .set("Subtype", Object::Name(mime_for(&name).as_bytes().to_vec()));
                     }
+                    s.dict.set("Type", Object::name("EmbeddedFile"));
                 }
             }
         }
@@ -138,12 +155,26 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
         specs.push(n);
         // add to the EmbeddedFiles name tree
         let names_obj = ctx.doc.catalog().get("Names").cloned();
-        let mut names = names_obj.as_ref().and_then(|o| ctx.doc.resolve_dict(o)).cloned().unwrap_or_default();
-        let mut tree = names.get("EmbeddedFiles").and_then(|o| ctx.doc.resolve_dict(o)).cloned().unwrap_or_default();
-        let mut arr = tree.get("Names").and_then(|o| ctx.doc.resolve(o).as_array().cloned()).unwrap_or_default();
+        let mut names = names_obj
+            .as_ref()
+            .and_then(|o| ctx.doc.resolve_dict(o))
+            .cloned()
+            .unwrap_or_default();
+        let mut tree = names
+            .get("EmbeddedFiles")
+            .and_then(|o| ctx.doc.resolve_dict(o))
+            .cloned()
+            .unwrap_or_default();
+        let mut arr = tree
+            .get("Names")
+            .and_then(|o| ctx.doc.resolve(o).as_array().cloned())
+            .unwrap_or_default();
         if tree.has("Kids") {
             // keep it simple: flatten into a single leaf
-            let mut stack: Vec<Object> = tree.get("Kids").and_then(|o| ctx.doc.resolve(o).as_array().cloned()).unwrap_or_default();
+            let mut stack: Vec<Object> = tree
+                .get("Kids")
+                .and_then(|o| ctx.doc.resolve(o).as_array().cloned())
+                .unwrap_or_default();
             while let Some(k) = stack.pop() {
                 if let Some(kd) = ctx.doc.resolve_dict(&k) {
                     if let Some(a2) = kd.get("Names").and_then(|o| ctx.doc.resolve(o).as_array()) {
@@ -159,9 +190,16 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
         arr.push(Object::String(crate::xmp::encode_text(&a.name)));
         arr.push(Object::Ref(n));
         // name trees must be sorted by key
-        let mut pairs: Vec<(Vec<u8>, Object)> = arr.chunks(2).filter(|c| c.len() == 2).filter_map(|c| Some((c[0].as_string()?.to_vec(), c[1].clone()))).collect();
+        let mut pairs: Vec<(Vec<u8>, Object)> = arr
+            .chunks(2)
+            .filter(|c| c.len() == 2)
+            .filter_map(|c| Some((c[0].as_string()?.to_vec(), c[1].clone())))
+            .collect();
         pairs.sort_by(|a, b| a.0.cmp(&b.0));
-        let flat: Vec<Object> = pairs.into_iter().flat_map(|(k, v)| [Object::String(k), v]).collect();
+        let flat: Vec<Object> = pairs
+            .into_iter()
+            .flat_map(|(k, v)| [Object::String(k), v])
+            .collect();
         tree.set("Names", Object::Array(flat));
         tree.remove("Limits");
         names.set("EmbeddedFiles", tree);
@@ -174,7 +212,12 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
         ctx.fix("attached file");
     }
     if !specs.is_empty() {
-        let mut af = ctx.doc.catalog().get("AF").and_then(|o| ctx.doc.resolve(o).as_array().cloned()).unwrap_or_default();
+        let mut af = ctx
+            .doc
+            .catalog()
+            .get("AF")
+            .and_then(|o| ctx.doc.resolve(o).as_array().cloned())
+            .unwrap_or_default();
         for s in specs {
             if !af.contains(&Object::Ref(s)) {
                 af.push(Object::Ref(s));
@@ -186,7 +229,10 @@ pub fn fix_embedded_files(ctx: &mut Ctx, new: &[Attachment]) {
 
 /// XMP pieces for Factur-X.
 pub fn facturx_xmp(fx: &FacturX) -> (Vec<(String, String)>, String, String) {
-    let ns = vec![("fx".to_string(), "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#".to_string())];
+    let ns = vec![(
+        "fx".to_string(),
+        "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#".to_string(),
+    )];
     let props = format!(
         "<fx:DocumentType>INVOICE</fx:DocumentType>\n<fx:DocumentFileName>{}</fx:DocumentFileName>\n<fx:Version>1.0</fx:Version>\n<fx:ConformanceLevel>{}</fx:ConformanceLevel>\n",
         crate::xmp::xml_escape(&fx.file_name),
@@ -200,9 +246,18 @@ pub fn facturx_xmp(fx: &FacturX) -> (Vec<(String, String)>, String, String) {
     let schema = format!(
         "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">\n<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">\n<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\n<pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>\n<pdfaSchema:prefix>fx</pdfaSchema:prefix>\n<pdfaSchema:property><rdf:Seq>\n{}{}{}{}</rdf:Seq></pdfaSchema:property>\n</rdf:li></rdf:Bag></pdfaExtension:schemas>\n</rdf:Description>\n",
         prop("DocumentFileName", "The name of the embedded XML document"),
-        prop("DocumentType", "The type of the hybrid document in capital letters, e.g. INVOICE or ORDER"),
-        prop("Version", "The actual version of the standard applying to the embedded XML document"),
-        prop("ConformanceLevel", "The conformance level of the embedded XML document")
+        prop(
+            "DocumentType",
+            "The type of the hybrid document in capital letters, e.g. INVOICE or ORDER"
+        ),
+        prop(
+            "Version",
+            "The actual version of the standard applying to the embedded XML document"
+        ),
+        prop(
+            "ConformanceLevel",
+            "The conformance level of the embedded XML document"
+        )
     );
     (ns, props, schema)
 }

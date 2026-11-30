@@ -69,7 +69,11 @@ fn json_str(s: &str) -> String {
 
 impl Report {
     pub fn to_json(&self) -> String {
-        let fixes: Vec<String> = self.fixes.iter().map(|(k, v)| format!("{}: {v}", json_str(k))).collect();
+        let fixes: Vec<String> = self
+            .fixes
+            .iter()
+            .map(|(k, v)| format!("{}: {v}", json_str(k)))
+            .collect();
         let warns: Vec<String> = self.warnings.iter().map(|w| json_str(w)).collect();
         format!(
             "{{\"pages\": {}, \"encrypted\": {}, \"repaired\": {}, \"fixes\": {{{}}}, \"warnings\": [{}]}}",
@@ -163,7 +167,11 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
     crate::writer::REAL_LIMIT.with(|c| c.set(if opts.part == 1 { 32767.0 } else { 3.4e38 }));
     let doc = Document::load_with_password(input, &opts.password).map_err(ConvertError::Load)?;
     let mut ctx = Ctx {
-        report: Report { was_encrypted: doc.was_encrypted, repaired: doc.repaired, ..Default::default() },
+        report: Report {
+            was_encrypted: doc.was_encrypted,
+            repaired: doc.repaired,
+            ..Default::default()
+        },
         doc,
         opts: opts.clone(),
         out_space: OutSpace::Rgb,
@@ -208,7 +216,12 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
 fn make_resources_indirect(ctx: &mut Ctx) {
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     for n in nums {
-        let res = match ctx.doc.get(n).and_then(|o| o.as_dict()).and_then(|d| d.get("Resources")) {
+        let res = match ctx
+            .doc
+            .get(n)
+            .and_then(|o| o.as_dict())
+            .and_then(|d| d.get("Resources"))
+        {
             Some(Object::Dict(r)) => r.clone(),
             _ => continue,
         };
@@ -220,7 +233,13 @@ fn make_resources_indirect(ctx: &mut Ctx) {
     // direct font dictionaries inside Font resource dicts become indirect
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     for n in nums {
-        let font_entry = ctx.doc.get(n).and_then(|o| o.as_dict()).filter(|d| !d.has("Type") || d.has("Font")).and_then(|d| d.get("Font")).cloned();
+        let font_entry = ctx
+            .doc
+            .get(n)
+            .and_then(|o| o.as_dict())
+            .filter(|d| !d.has("Type") || d.has("Font"))
+            .and_then(|d| d.get("Font"))
+            .cloned();
         let (fnum, mut fd) = match font_entry {
             Some(Object::Ref(r)) => match ctx.doc.get(r).and_then(|o| o.as_dict()) {
                 Some(d) => (Some(r), d.clone()),
@@ -231,12 +250,12 @@ fn make_resources_indirect(ctx: &mut Ctx) {
         };
         let mut changed = false;
         for i in 0..fd.0.len() {
-            if let Object::Dict(f) = &fd.0[i].1 {
-                if f.has("Subtype") || f.has("BaseFont") {
-                    let r = ctx.doc.add(Object::Dict(f.clone()));
-                    fd.0[i].1 = Object::Ref(r);
-                    changed = true;
-                }
+            if let Object::Dict(f) = &fd.0[i].1
+                && (f.has("Subtype") || f.has("BaseFont"))
+            {
+                let r = ctx.doc.add(Object::Dict(f.clone()));
+                fd.0[i].1 = Object::Ref(r);
+                changed = true;
             }
         }
         if changed {
@@ -268,11 +287,20 @@ const FORBIDDEN_ACTIONS_2: &[&[u8]] = &[
     b"JavaScript",
     b"RichMediaExecute",
 ];
-const ALLOWED_ACTIONS: &[&[u8]] =
-    &[b"GoTo", b"GoToR", b"GoToE", b"Thread", b"URI", b"Named", b"SubmitForm"];
+const ALLOWED_ACTIONS: &[&[u8]] = &[
+    b"GoTo",
+    b"GoToR",
+    b"GoToE",
+    b"Thread",
+    b"URI",
+    b"Named",
+    b"SubmitForm",
+];
 
 fn action_allowed(doc: &Document, a: &Object, part: u8) -> bool {
-    let Some(d) = doc.resolve_dict(a) else { return true };
+    let Some(d) = doc.resolve_dict(a) else {
+        return true;
+    };
     let Some(s) = d.name("S") else { return true };
     if FORBIDDEN_ACTIONS_2.contains(&s) {
         return false;
@@ -298,12 +326,22 @@ fn clean_action(ctx: &mut Ctx, a: &Object) -> Option<Object> {
         return None;
     }
     if let Object::Ref(r) = a {
-        let next = ctx.doc.get(*r).and_then(|o| o.as_dict()).and_then(|d| d.get("Next")).cloned();
+        let next = ctx
+            .doc
+            .get(*r)
+            .and_then(|o| o.as_dict())
+            .and_then(|d| d.get("Next"))
+            .cloned();
         if let Some(next) = next {
             let cleaned = match &next {
                 Object::Array(arr) => {
-                    let kept: Vec<Object> = arr.iter().filter_map(|x| clean_action(ctx, x)).collect();
-                    if kept.is_empty() { None } else { Some(Object::Array(kept)) }
+                    let kept: Vec<Object> =
+                        arr.iter().filter_map(|x| clean_action(ctx, x)).collect();
+                    if kept.is_empty() {
+                        None
+                    } else {
+                        Some(Object::Array(kept))
+                    }
                 }
                 o => clean_action(ctx, o),
             };
@@ -324,7 +362,14 @@ fn fix_catalog(ctx: &mut Ctx) {
     let part = ctx.opts.part;
     let cat_num = ctx.doc.catalog_num().unwrap();
     let mut cat = ctx.doc.catalog().clone();
-    for k in ["AA", "NeedsRendering", "Version", "Requirements", "AlternatePresentations", "Threads"] {
+    for k in [
+        "AA",
+        "NeedsRendering",
+        "Version",
+        "Requirements",
+        "AlternatePresentations",
+        "Threads",
+    ] {
         if k == "Threads" {
             continue;
         }
@@ -342,60 +387,60 @@ fn fix_catalog(ctx: &mut Ctx) {
         }
     }
     // Names tree: drop JavaScript; handle embedded files
-    if let Some(names_obj) = cat.get("Names").cloned() {
-        if let Some(mut names) = ctx.doc.resolve_dict(&names_obj).cloned() {
-            if names.remove("JavaScript").is_some() {
-                ctx.fix("removed document JavaScript");
-            }
-            if part != 3 && names.remove("EmbeddedFiles").is_some() {
-                ctx.fix("removed embedded files (not allowed in this PDF/A part)");
-                ctx.warn("embedded files were removed; use --part 3 to keep them".into());
-            }
-            for k in ["AlternatePresentations", "Renditions"] {
-                if names.remove(k).is_some() {
-                    ctx.fix(&format!("removed Names {k}"));
-                }
-            }
-            match names_obj {
-                Object::Ref(r) => {
-                    ctx.doc.objects.insert(r, Object::Dict(names));
-                }
-                _ => cat.set("Names", names),
+    if let Some(names_obj) = cat.get("Names").cloned()
+        && let Some(mut names) = ctx.doc.resolve_dict(&names_obj).cloned()
+    {
+        if names.remove("JavaScript").is_some() {
+            ctx.fix("removed document JavaScript");
+        }
+        if part != 3 && names.remove("EmbeddedFiles").is_some() {
+            ctx.fix("removed embedded files (not allowed in this PDF/A part)");
+            ctx.warn("embedded files were removed; use --part 3 to keep them".into());
+        }
+        for k in ["AlternatePresentations", "Renditions"] {
+            if names.remove(k).is_some() {
+                ctx.fix(&format!("removed Names {k}"));
             }
         }
+        match names_obj {
+            Object::Ref(r) => {
+                ctx.doc.objects.insert(r, Object::Dict(names));
+            }
+            _ => cat.set("Names", names),
+        }
     }
-    if let Some(perms) = cat.get("Perms").cloned() {
-        if let Some(mut p) = ctx.doc.resolve_dict(&perms).cloned() {
-            let before = p.len();
-            p.0.retain(|(k, _)| k == b"DocMDP" || k == b"UR3");
-            if p.len() != before {
-                ctx.fix("pruned Perms");
-            }
-            if p.is_empty() {
-                cat.remove("Perms");
-            } else {
-                cat.set("Perms", p);
-            }
+    if let Some(perms) = cat.get("Perms").cloned()
+        && let Some(mut p) = ctx.doc.resolve_dict(&perms).cloned()
+    {
+        let before = p.len();
+        p.0.retain(|(k, _)| k == b"DocMDP" || k == b"UR3");
+        if p.len() != before {
+            ctx.fix("pruned Perms");
+        }
+        if p.is_empty() {
+            cat.remove("Perms");
+        } else {
+            cat.set("Perms", p);
         }
     }
     // Interactive form
-    if let Some(af) = cat.get("AcroForm").cloned() {
-        if let Some(mut f) = ctx.doc.resolve_dict(&af).cloned() {
-            if f.remove("XFA").is_some() {
-                ctx.fix("removed XFA form");
+    if let Some(af) = cat.get("AcroForm").cloned()
+        && let Some(mut f) = ctx.doc.resolve_dict(&af).cloned()
+    {
+        if f.remove("XFA").is_some() {
+            ctx.fix("removed XFA form");
+        }
+        if f.get("NeedAppearances").and_then(|o| o.as_bool()) == Some(true) {
+            f.remove("NeedAppearances");
+            ctx.fix("cleared NeedAppearances");
+        } else {
+            f.remove("NeedAppearances");
+        }
+        match af {
+            Object::Ref(r) => {
+                ctx.doc.objects.insert(r, Object::Dict(f));
             }
-            if f.get("NeedAppearances").and_then(|o| o.as_bool()) == Some(true) {
-                f.remove("NeedAppearances");
-                ctx.fix("cleared NeedAppearances");
-            } else {
-                f.remove("NeedAppearances");
-            }
-            match af {
-                Object::Ref(r) => {
-                    ctx.doc.objects.insert(r, Object::Dict(f));
-                }
-                _ => cat.set("AcroForm", f),
-            }
+            _ => cat.set("AcroForm", f),
         }
     }
     ctx.doc.objects.insert(cat_num, Object::Dict(cat));
@@ -404,17 +449,27 @@ fn fix_catalog(ctx: &mut Ctx) {
 }
 
 fn fix_optional_content(ctx: &mut Ctx) {
-    let Some(ocp_obj) = ctx.doc.catalog().get("OCProperties").cloned() else { return };
-    let Some(mut ocp) = ctx.doc.resolve_dict(&ocp_obj).cloned() else { return };
-    let ocgs: Vec<Object> = ocp.get("OCGs").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().cloned()).unwrap_or_default();
+    let Some(ocp_obj) = ctx.doc.catalog().get("OCProperties").cloned() else {
+        return;
+    };
+    let Some(mut ocp) = ctx.doc.resolve_dict(&ocp_obj).cloned() else {
+        return;
+    };
+    let ocgs: Vec<Object> = ocp
+        .get("OCGs")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_array().cloned())
+        .unwrap_or_default();
     // every OCG needs a Name
     for (i, g) in ocgs.iter().enumerate() {
-        if let Object::Ref(r) = g {
-            if let Some(d) = ctx.doc.get_mut(*r).and_then(|o| o.as_dict_mut()) {
-                if !matches!(d.get("Name"), Some(Object::String(_))) {
-                    d.set("Name", Object::String(format!("Layer {}", i + 1).into_bytes()));
-                }
-            }
+        if let Object::Ref(r) = g
+            && let Some(d) = ctx.doc.get_mut(*r).and_then(|o| o.as_dict_mut())
+            && !matches!(d.get("Name"), Some(Object::String(_)))
+        {
+            d.set(
+                "Name",
+                Object::String(format!("Layer {}", i + 1).into_bytes()),
+            );
         }
     }
     let mut names = HashSet::new();
@@ -437,7 +492,11 @@ fn fix_optional_content(ctx: &mut Ctx) {
             ctx.fix("removed optional content AS");
         }
         // Order must reference all OCGs
-        let mut order: Vec<Object> = cfg.get("Order").and_then(|o| o.as_array()).cloned().unwrap_or_default();
+        let mut order: Vec<Object> = cfg
+            .get("Order")
+            .and_then(|o| o.as_array())
+            .cloned()
+            .unwrap_or_default();
         let mut present = HashSet::new();
         fn collect(o: &Object, set: &mut HashSet<ObjNum>) {
             match o {
@@ -453,11 +512,11 @@ fn fix_optional_content(ctx: &mut Ctx) {
         }
         let mut added = false;
         for g in &ocgs {
-            if let Object::Ref(r) = g {
-                if !present.contains(r) {
-                    order.push(g.clone());
-                    added = true;
-                }
+            if let Object::Ref(r) = g
+                && !present.contains(r)
+            {
+                order.push(g.clone());
+                added = true;
             }
         }
         if added {
@@ -465,10 +524,18 @@ fn fix_optional_content(ctx: &mut Ctx) {
         }
         cfg.set("Order", Object::Array(order));
     };
-    let mut d = ocp.get("D").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+    let mut d = ocp
+        .get("D")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_dict().cloned())
+        .unwrap_or_default();
     fix_cfg(&mut d, 0, ctx);
     ocp.set("D", d);
-    if let Some(cfgs) = ocp.get("Configs").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().cloned()) {
+    if let Some(cfgs) = ocp
+        .get("Configs")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_array().cloned())
+    {
         let mut out = Vec::new();
         for (i, c) in cfgs.iter().enumerate() {
             if let Some(mut cd) = ctx.doc.resolve_dict(c).cloned() {
@@ -487,20 +554,23 @@ fn fix_optional_content(ctx: &mut Ctx) {
 }
 
 fn fix_outlines(ctx: &mut Ctx) {
-    let Some(Object::Ref(root)) = ctx.doc.catalog().get("Outlines").cloned() else { return };
+    let Some(Object::Ref(root)) = ctx.doc.catalog().get("Outlines").cloned() else {
+        return;
+    };
     let mut stack = vec![root];
     let mut seen = HashSet::new();
     while let Some(n) = stack.pop() {
         if !seen.insert(n) || seen.len() > 100_000 {
             continue;
         }
-        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
-        if let Some(a) = d.get("A") {
-            if clean_action(ctx, a).is_none() {
-                if let Some(dm) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) {
-                    dm.remove("A");
-                }
-            }
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
+        if let Some(a) = d.get("A")
+            && clean_action(ctx, a).is_none()
+            && let Some(dm) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut())
+        {
+            dm.remove("A");
         }
         for k in ["First", "Next"] {
             if let Some(Object::Ref(r)) = d.get(k) {
@@ -534,11 +604,11 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
     if g.remove("TR").is_some() {
         ctx.fix("removed transfer function");
     }
-    if let Some(tr2) = g.get("TR2") {
-        if tr2.as_name() != Some(b"Default") {
-            g.set("TR2", Object::name("Default"));
-            ctx.fix("reset TR2");
-        }
+    if let Some(tr2) = g.get("TR2")
+        && tr2.as_name() != Some(b"Default")
+    {
+        g.set("TR2", Object::name("Default"));
+        ctx.fix("reset TR2");
     }
     if g.remove("HTP").is_some() {
         ctx.fix("removed HTP");
@@ -551,7 +621,10 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
     if let Some(bm) = g.get("BM").cloned() {
         let ok = match &bm {
             Object::Name(n) => BLEND_MODES.contains(&n.as_slice()),
-            Object::Array(a) => a.first().and_then(|o| o.as_name()).is_some_and(|n| BLEND_MODES.contains(&n)),
+            Object::Array(a) => a
+                .first()
+                .and_then(|o| o.as_name())
+                .is_some_and(|n| BLEND_MODES.contains(&n)),
             _ => false,
         };
         if !ok {
@@ -561,18 +634,21 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
             g.set("BM", a[0].clone());
         }
     }
-    if let Some(ri) = g.get("RI") {
-        if !matches!(ri.as_name(), Some(b"RelativeColorimetric" | b"AbsoluteColorimetric" | b"Perceptual" | b"Saturation")) {
-            g.set("RI", Object::name("RelativeColorimetric"));
-            ctx.fix("fixed rendering intent");
-        }
+    if let Some(ri) = g.get("RI")
+        && !matches!(
+            ri.as_name(),
+            Some(b"RelativeColorimetric" | b"AbsoluteColorimetric" | b"Perceptual" | b"Saturation")
+        )
+    {
+        g.set("RI", Object::name("RelativeColorimetric"));
+        ctx.fix("fixed rendering intent");
     }
     if ctx.opts.part == 1 {
-        if let Some(s) = g.get("SMask") {
-            if s.as_name() != Some(b"None") {
-                g.set("SMask", Object::name("None"));
-                ctx.fix("removed soft mask (PDF/A-1)");
-            }
+        if let Some(s) = g.get("SMask")
+            && s.as_name() != Some(b"None")
+        {
+            g.set("SMask", Object::name("None"));
+            ctx.fix("removed soft mask (PDF/A-1)");
         }
         for k in ["CA", "ca"] {
             if g.get(k).and_then(|o| o.as_f64()).is_some_and(|v| v != 1.0) {
@@ -580,7 +656,10 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
                 ctx.fix("removed constant alpha (PDF/A-1)");
             }
         }
-        if g.get("BM").and_then(|o| o.as_name()).is_some_and(|n| n != b"Normal" && n != b"Compatible") {
+        if g.get("BM")
+            .and_then(|o| o.as_name())
+            .is_some_and(|n| n != b"Normal" && n != b"Compatible")
+        {
             g.set("BM", Object::name("Normal"));
             ctx.fix("removed blend mode (PDF/A-1)");
         }
@@ -597,7 +676,9 @@ fn fix_objects(ctx: &mut Ctx) {
     let part = ctx.opts.part;
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     for n in nums {
-        let Some(mut obj) = ctx.doc.objects.remove(&n) else { continue };
+        let Some(mut obj) = ctx.doc.objects.remove(&n) else {
+            continue;
+        };
         if let Object::Stream(s) = &mut obj {
             // external stream data
             for k in ["F", "FFilter", "FDecodeParms"] {
@@ -608,16 +689,25 @@ fn fix_objects(ctx: &mut Ctx) {
             let fs = filters::filters(&s.dict);
             let raw_names: Vec<Vec<u8>> = match s.dict.get("Filter") {
                 Some(Object::Name(n)) => vec![n.clone()],
-                Some(Object::Array(a)) => a.iter().filter_map(|o| o.as_name().map(|x| x.to_vec())).collect(),
+                Some(Object::Array(a)) => a
+                    .iter()
+                    .filter_map(|o| o.as_name().map(|x| x.to_vec()))
+                    .collect(),
                 _ => vec![],
             };
             let abbreviated = raw_names != fs;
-            let bad_filter = abbreviated || fs.iter().any(|f| f == b"LZWDecode" || f == b"Crypt")
+            let bad_filter = abbreviated
+                || fs.iter().any(|f| f == b"LZWDecode" || f == b"Crypt")
                 || (part == 1 && fs.iter().any(|f| f == b"JPXDecode"))
                 || fs.iter().any(|f| !is_known_filter(f));
             if bad_filter {
                 match filters::decode_stream(s) {
-                    Ok(dec) if !dec.remaining.iter().any(|(f, _)| f == b"JPXDecode" && part == 1) => {
+                    Ok(dec)
+                        if !dec
+                            .remaining
+                            .iter()
+                            .any(|(f, _)| f == b"JPXDecode" && part == 1) =>
+                    {
                         let rem = dec.remaining.clone();
                         filters::set_stream_data(s, &dec.data, &rem);
                         ctx.fix("re-encoded LZW/Crypt stream as Flate");
@@ -629,12 +719,10 @@ fn fix_objects(ctx: &mut Ctx) {
             match sub.as_deref() {
                 Some(b"Image") => {
                     let jpx_only = filters::filters(&s.dict) == [b"JPXDecode".to_vec()];
-                    if jpx_only {
-                        if let Some(nd) = crate::jpx::fix(&s.data) {
-                            s.data = nd;
-                            s.dict.set("Length", s.data.len() as i64);
-                            ctx.fix("wrapped JPEG 2000 codestream in a JP2 header");
-                        }
+                    if jpx_only && let Some(nd) = crate::jpx::fix(&s.data) {
+                        s.data = nd;
+                        s.dict.set("Length", s.data.len() as i64);
+                        ctx.fix("wrapped JPEG 2000 codestream in a JP2 header");
                     }
                     if s.dict.remove("Alternates").is_some() {
                         ctx.fix("removed image alternates");
@@ -646,24 +734,34 @@ fn fix_objects(ctx: &mut Ctx) {
                         ctx.fix("cleared image Interpolate");
                     }
                     s.dict.remove("Interpolate");
-                    if let Some(i) = s.dict.get("Intent") {
-                        if !matches!(i.as_name(), Some(b"RelativeColorimetric" | b"AbsoluteColorimetric" | b"Perceptual" | b"Saturation")) {
-                            s.dict.remove("Intent");
-                            ctx.fix("fixed image rendering intent");
-                        }
+                    if let Some(i) = s.dict.get("Intent")
+                        && !matches!(
+                            i.as_name(),
+                            Some(
+                                b"RelativeColorimetric"
+                                    | b"AbsoluteColorimetric"
+                                    | b"Perceptual"
+                                    | b"Saturation"
+                            )
+                        )
+                    {
+                        s.dict.remove("Intent");
+                        ctx.fix("fixed image rendering intent");
                     }
                     if part == 1 && s.dict.has("SMask") {
                         s.dict.remove("SMask");
                         ctx.fix("removed image soft mask (PDF/A-1)");
                     }
-                    if part == 1 && s.dict.get("BitsPerComponent").and_then(|o| o.as_i64()) == Some(16) {
+                    if part == 1
+                        && s.dict.get("BitsPerComponent").and_then(|o| o.as_i64()) == Some(16)
+                    {
                         ctx.warn("16-bit image in PDF/A-1 output".into());
                     }
                 }
                 Some(b"PS") => {
                     // PostScript XObject: replace by an empty form
                     s.dict = crate::dict! { "Type" => Object::name("XObject"), "Subtype" => Object::name("Form"),
-                        "BBox" => vec![Object::Int(0), Object::Int(0), Object::Int(0), Object::Int(0)] };
+                    "BBox" => vec![Object::Int(0), Object::Int(0), Object::Int(0), Object::Int(0)] };
                     s.data.clear();
                     ctx.fix("removed PostScript XObject");
                 }
@@ -690,7 +788,11 @@ fn fix_objects(ctx: &mut Ctx) {
             }
         }
         if let Some(d) = obj.as_dict_mut() {
-            if d.is_type("ExtGState") || d.has("HTP") || d.has("TR2") || d.has("TR") && d.has("Type") {
+            if d.is_type("ExtGState")
+                || d.has("HTP")
+                || d.has("TR2")
+                || d.has("TR") && d.has("Type")
+            {
                 let mut g = d.clone();
                 fix_extgstate(ctx, &mut g);
                 *d = g;
@@ -703,10 +805,10 @@ fn fix_objects(ctx: &mut Ctx) {
             if d.is_type("Catalog") {
                 // keep
             }
-            if d.has("Group") {
-                if let Some(Object::Dict(g)) = d.get("Group").cloned() {
-                    let _ = g;
-                }
+            if d.has("Group")
+                && let Some(Object::Dict(g)) = d.get("Group").cloned()
+            {
+                let _ = g;
             }
             // embedded file specs in non-part-3 files
             if part != 3 && d.is_type("Filespec") && d.remove("EF").is_some() {
@@ -723,10 +825,17 @@ fn fix_objects(ctx: &mut Ctx) {
         .filter_map(|(k, o)| o.as_dict().filter(|d| d.has("ExtGState")).map(|_| *k))
         .collect();
     for n in res_list {
-        let egs = ctx.doc.get(n).and_then(|o| o.as_dict()).and_then(|d| d.get("ExtGState")).cloned();
+        let egs = ctx
+            .doc
+            .get(n)
+            .and_then(|o| o.as_dict())
+            .and_then(|d| d.get("ExtGState"))
+            .cloned();
         let Some(egs) = egs else { continue };
         let egs_dict = ctx.doc.resolve(&egs).as_dict().cloned();
-        let Some(mut egs_dict) = egs_dict else { continue };
+        let Some(mut egs_dict) = egs_dict else {
+            continue;
+        };
         let mut changed = false;
         for (_, v) in egs_dict.0.iter_mut() {
             match v {
@@ -780,7 +889,9 @@ fn strip_metadata_obj(o: &mut Object) -> bool {
     match o {
         Object::Dict(d) => strip_metadata(d),
         Object::Stream(s) => strip_metadata(&mut s.dict),
-        Object::Array(a) => a.iter_mut().fold(false, |acc, x| strip_metadata_obj(x) || acc),
+        Object::Array(a) => a
+            .iter_mut()
+            .fold(false, |acc, x| strip_metadata_obj(x) || acc),
         _ => false,
     }
 }
@@ -849,15 +960,25 @@ fn rect_of(doc: &Document, d: &Dict) -> Option<[f64; 4]> {
     if a.len() < 4 {
         return None;
     }
-    let v: Vec<f64> = a.iter().map(|o| doc.resolve(o).as_f64().unwrap_or(0.0)).collect();
-    Some([v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])
+    let v: Vec<f64> = a
+        .iter()
+        .map(|o| doc.resolve(o).as_f64().unwrap_or(0.0))
+        .collect();
+    Some([
+        v[0].min(v[2]),
+        v[1].min(v[3]),
+        v[0].max(v[2]),
+        v[1].max(v[3]),
+    ])
 }
 
 fn fix_pages_and_annots(ctx: &mut Ctx) {
     let part = ctx.opts.part;
     let pages = ctx.doc.pages();
     for p in pages {
-        let Some(mut pd) = ctx.doc.get(p).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(mut pd) = ctx.doc.get(p).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
         for k in ["AA", "PresSteps"] {
             if pd.remove(k).is_some() {
                 ctx.fix(&format!("removed page {k}"));
@@ -880,18 +1001,16 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
                     _ => continue,
                 };
                 match fix_annot(ctx, ad) {
-                    Some(nd) => {
-                        match an {
-                            Some(r) => {
-                                ctx.doc.objects.insert(r, Object::Dict(nd));
-                                kept.push(Object::Ref(r));
-                            }
-                            None => {
-                                let r = ctx.doc.add(Object::Dict(nd));
-                                kept.push(Object::Ref(r));
-                            }
+                    Some(nd) => match an {
+                        Some(r) => {
+                            ctx.doc.objects.insert(r, Object::Dict(nd));
+                            kept.push(Object::Ref(r));
                         }
-                    }
+                        None => {
+                            let r = ctx.doc.add(Object::Dict(nd));
+                            kept.push(Object::Ref(r));
+                        }
+                    },
                     None => ctx.fix("removed annotation"),
                 }
             }
@@ -909,14 +1028,16 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     let mut sigs = 0;
     for n in nums {
-        let is_sig_field = ctx.doc.get(n).and_then(|o| o.as_dict()).is_some_and(|d| d.name("FT") == Some(b"Sig") && d.has("V"));
-        if is_sig_field {
-            if let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) {
-                d.remove("V");
-                d.remove("Lock");
-                d.remove("SV");
-                sigs += 1;
-            }
+        let is_sig_field = ctx
+            .doc
+            .get(n)
+            .and_then(|o| o.as_dict())
+            .is_some_and(|d| d.name("FT") == Some(b"Sig") && d.has("V"));
+        if is_sig_field && let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) {
+            d.remove("V");
+            d.remove("Lock");
+            d.remove("SV");
+            sigs += 1;
         }
     }
     if sigs > 0 {
@@ -927,7 +1048,12 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
                 if let Some(d) = ctx.doc.get_mut(r).and_then(|o| o.as_dict_mut()) {
                     d.remove("SigFlags");
                 }
-            } else if let Some(d) = ctx.doc.catalog_mut().get_mut("AcroForm").and_then(|o| o.as_dict_mut()) {
+            } else if let Some(d) = ctx
+                .doc
+                .catalog_mut()
+                .get_mut("AcroForm")
+                .and_then(|o| o.as_dict_mut())
+            {
                 d.remove("SigFlags");
             }
         }
@@ -935,7 +1061,11 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
     }
     // Form fields: no AA
     if let Some(af) = ctx.doc.catalog().get("AcroForm").cloned() {
-        let fields = ctx.doc.resolve_dict(&af).and_then(|d| d.get("Fields")).map(|o| ctx.doc.resolve(o).clone());
+        let fields = ctx
+            .doc
+            .resolve_dict(&af)
+            .and_then(|d| d.get("Fields"))
+            .map(|o| ctx.doc.resolve(o).clone());
         let mut stack: Vec<ObjNum> = match fields {
             Some(Object::Array(a)) => a.iter().filter_map(|o| o.as_ref()).collect(),
             _ => vec![],
@@ -945,12 +1075,18 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
             if !seen.insert(n) {
                 continue;
             }
-            let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) else { continue };
+            let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) else {
+                continue;
+            };
             let mut removed = false;
             if d.remove("AA").is_some() {
                 removed = true;
             }
-            let kids: Vec<ObjNum> = d.get("Kids").and_then(|o| o.as_array()).map(|a| a.iter().filter_map(|o| o.as_ref()).collect()).unwrap_or_default();
+            let kids: Vec<ObjNum> = d
+                .get("Kids")
+                .and_then(|o| o.as_array())
+                .map(|a| a.iter().filter_map(|o| o.as_ref()).collect())
+                .unwrap_or_default();
             if removed {
                 ctx.fix("removed form field AA");
             }
@@ -962,14 +1098,19 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
 fn fix_page_boxes(ctx: &mut Ctx, pd: &mut Dict) {
     // page boundaries must be within 3..14400 units (user units scale)
     for k in ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"] {
-        let Some(b) = pd.get(k).map(|o| ctx.doc.resolve(o).clone()) else { continue };
+        let Some(b) = pd.get(k).map(|o| ctx.doc.resolve(o).clone()) else {
+            continue;
+        };
         let Some(a) = b.as_array() else {
             if k != "MediaBox" {
                 pd.remove(k);
             }
             continue;
         };
-        let v: Vec<f64> = a.iter().map(|o| ctx.doc.resolve(o).as_f64().unwrap_or(0.0)).collect();
+        let v: Vec<f64> = a
+            .iter()
+            .map(|o| ctx.doc.resolve(o).as_f64().unwrap_or(0.0))
+            .collect();
         if v.len() != 4 {
             if k != "MediaBox" {
                 pd.remove(k);
@@ -980,7 +1121,15 @@ fn fix_page_boxes(ctx: &mut Ctx, pd: &mut Dict) {
         let (w, h) = ((v[2] - v[0]).abs(), (v[3] - v[1]).abs());
         if w < 3.0 || h < 3.0 || w > 1e6 || h > 1e6 {
             if k == "MediaBox" {
-                pd.set(k, vec![Object::Int(0), Object::Int(0), Object::Int(612), Object::Int(792)]);
+                pd.set(
+                    k,
+                    vec![
+                        Object::Int(0),
+                        Object::Int(0),
+                        Object::Int(612),
+                        Object::Int(792),
+                    ],
+                );
                 ctx.fix("replaced degenerate MediaBox");
             } else {
                 pd.remove(k);
@@ -997,7 +1146,11 @@ fn fix_page_boxes(ctx: &mut Ctx, pd: &mut Dict) {
 fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
     let part = ctx.opts.part;
     let sub = d.name("Subtype").map(|s| s.to_vec()).unwrap_or_default();
-    let allowed = if part == 1 { ANNOTS_ALLOWED_1 } else { ANNOTS_ALLOWED };
+    let allowed = if part == 1 {
+        ANNOTS_ALLOWED_1
+    } else {
+        ANNOTS_ALLOWED
+    };
     if !allowed.contains(&sub.as_slice()) {
         return None;
     }
@@ -1018,19 +1171,21 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
         d.set("F", Object::Int(nf));
         ctx.fix("set annotation flags");
     }
-    if let Some(a) = d.get("A").cloned() {
-        if clean_action(ctx, &a).is_none() {
-            d.remove("A");
-        }
+    if let Some(a) = d.get("A").cloned()
+        && clean_action(ctx, &a).is_none()
+    {
+        d.remove("A");
     }
     if d.remove("AA").is_some() {
         ctx.fix("removed annotation AA");
     }
-    if part == 1 {
-        if d.get("CA").and_then(|o| o.as_f64()).is_some_and(|v| v != 1.0) {
-            d.set("CA", Object::Real(1.0));
-            ctx.fix("set annotation CA 1.0");
-        }
+    if part == 1
+        && d.get("CA")
+            .and_then(|o| o.as_f64())
+            .is_some_and(|v| v != 1.0)
+    {
+        d.set("CA", Object::Real(1.0));
+        ctx.fix("set annotation CA 1.0");
     }
     if sub == b"Widget" && d.remove("A").is_some() {
         ctx.fix("removed widget action");
@@ -1046,26 +1201,33 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
                 ctx.fix("removed annotation D/R appearances");
             }
             // N must be a stream (or a dict of streams for buttons)
-            let is_btn = sub == b"Widget" && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
-            if is_btn {
-                if let Some(nref) = apd.get("N").cloned() {
-                    if matches!(ctx.doc.resolve(&nref), Object::Stream(_)) {
-                        // a button needs a state dictionary: wrap the stream
-                        let state = d.name("AS").map(|x| x.to_vec()).unwrap_or_else(|| b"On".to_vec());
-                        let mut sd = Dict::new();
-                        sd.set_raw(state.clone(), nref);
-                        apd.set("N", sd);
-                        d.set("AS", Object::Name(state));
-                        ctx.fix("wrapped button appearance in a state dictionary");
-                    }
-                }
+            let is_btn = sub == b"Widget"
+                && (d.name("FT") == Some(b"Btn")
+                    || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
+            if is_btn
+                && let Some(nref) = apd.get("N").cloned()
+                && matches!(ctx.doc.resolve(&nref), Object::Stream(_))
+            {
+                // a button needs a state dictionary: wrap the stream
+                let state = d
+                    .name("AS")
+                    .map(|x| x.to_vec())
+                    .unwrap_or_else(|| b"On".to_vec());
+                let mut sd = Dict::new();
+                sd.set_raw(state.clone(), nref);
+                apd.set("N", sd);
+                d.set("AS", Object::Name(state));
+                ctx.fix("wrapped button appearance in a state dictionary");
             }
             let n_ok = match apd.get("N").map(|o| ctx.doc.resolve(o)) {
                 Some(Object::Stream(_)) => !is_btn,
                 Some(Object::Dict(states)) => {
                     sub == b"Widget"
-                        && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()))
-                        && states.iter().all(|(_, v)| matches!(ctx.doc.resolve(v), Object::Stream(_)))
+                        && (d.name("FT") == Some(b"Btn")
+                            || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()))
+                        && states
+                            .iter()
+                            .all(|(_, v)| matches!(ctx.doc.resolve(v), Object::Stream(_)))
                 }
                 _ => false,
             };
@@ -1085,19 +1247,36 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
         let mut ap = crate::appearance::build(&ctx.doc, &d, &sub, r);
         if ctx.opts.part == 1 {
             ap.resources = Dict::new(); // no transparency in PDF/A-1
-            ap.content = String::from_utf8_lossy(&ap.content).replace("/G0 gs\n", "").into_bytes();
+            ap.content = String::from_utf8_lossy(&ap.content)
+                .replace("/G0 gs\n", "")
+                .into_bytes();
         }
         let data = ap.content;
-        let mut s = Stream { dict: Dict::new(), data: Vec::new() };
+        let mut s = Stream {
+            dict: Dict::new(),
+            data: Vec::new(),
+        };
         s.dict.set("Type", Object::name("XObject"));
         s.dict.set("Subtype", Object::name("Form"));
-        s.dict.set("BBox", vec![Object::Real(0.0), Object::Real(0.0), Object::Real(r[2] - r[0]), Object::Real(r[3] - r[1])]);
+        s.dict.set(
+            "BBox",
+            vec![
+                Object::Real(0.0),
+                Object::Real(0.0),
+                Object::Real(r[2] - r[0]),
+                Object::Real(r[3] - r[1]),
+            ],
+        );
         s.dict.set("Resources", ap.resources);
         filters::set_stream_data(&mut s, &data, &[]);
         let sn = ctx.doc.add(Object::Stream(s));
-        let is_btn = sub == b"Widget" && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
+        let is_btn = sub == b"Widget"
+            && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
         if is_btn {
-            let state = d.name("AS").map(|x| x.to_vec()).unwrap_or_else(|| b"Off".to_vec());
+            let state = d
+                .name("AS")
+                .map(|x| x.to_vec())
+                .unwrap_or_else(|| b"Off".to_vec());
             let mut sd = Dict::new();
             sd.set_raw(state.clone(), Object::Ref(sn));
             d.set("AP", crate::dict! { "N" => sd });
@@ -1134,22 +1313,31 @@ fn walk_content(ctx: &mut Ctx) {
     let pages = ctx.doc.pages();
     let mut visited: HashSet<ObjNum> = HashSet::new();
     for p in pages {
-        let Some(pd) = ctx.doc.get(p).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(pd) = ctx.doc.get(p).and_then(|o| o.as_dict()).cloned() else {
+            continue;
+        };
         let res = pd.get("Resources").cloned();
-        let streams: Vec<ObjNum> = match pd.get("Contents").map(|o| (o.clone(), ctx.doc.resolve(o).clone())) {
+        let streams: Vec<ObjNum> = match pd
+            .get("Contents")
+            .map(|o| (o.clone(), ctx.doc.resolve(o).clone()))
+        {
             Some((Object::Ref(r), Object::Stream(_))) => vec![r],
-            Some((_, Object::Array(a))) => a.iter().filter_map(|o| o.as_ref()).filter(|r| matches!(ctx.doc.get(*r), Some(Object::Stream(_)))).collect(),
+            Some((_, Object::Array(a))) => a
+                .iter()
+                .filter_map(|o| o.as_ref())
+                .filter(|r| matches!(ctx.doc.get(*r), Some(Object::Stream(_))))
+                .collect(),
             _ => vec![],
         };
         // A page's content may be split mid-token across streams: join them.
         if streams.len() > 1 {
             let mut joined = Vec::new();
             for s in &streams {
-                if let Some(Object::Stream(st)) = ctx.doc.get(*s) {
-                    if let Some(d) = filters::decode_full(st) {
-                        joined.extend_from_slice(&d);
-                        joined.push(b'\n');
-                    }
+                if let Some(Object::Stream(st)) = ctx.doc.get(*s)
+                    && let Some(d) = filters::decode_full(st)
+                {
+                    joined.extend_from_slice(&d);
+                    joined.push(b'\n');
                 }
             }
             let mut st = Stream::default();
@@ -1161,10 +1349,10 @@ fn walk_content(ctx: &mut Ctx) {
             walk_stream(ctx, n, res.clone(), CtxKind::Page, &mut visited, 0);
         } else if let Some(&s) = streams.first() {
             walk_stream(ctx, s, res.clone(), CtxKind::Page, &mut visited, 0);
-        } else if pd.has("Contents") {
-            if let Some(d) = ctx.doc.get_mut(p).and_then(|o| o.as_dict_mut()) {
-                d.remove("Contents");
-            }
+        } else if pd.has("Contents")
+            && let Some(d) = ctx.doc.get_mut(p).and_then(|o| o.as_dict_mut())
+        {
+            d.remove("Contents");
         }
         if let Some(r) = &res {
             walk_resources(ctx, r.clone(), &mut visited, 0);
@@ -1172,8 +1360,12 @@ fn walk_content(ctx: &mut Ctx) {
         // annotation appearances
         if let Some(Object::Array(annots)) = pd.get("Annots").map(|o| ctx.doc.resolve(o).clone()) {
             for a in annots {
-                let Some(ad) = ctx.doc.resolve_dict(&a).cloned() else { continue };
-                let Some(ap) = ad.get("AP").and_then(|o| ctx.doc.resolve_dict(o)).cloned() else { continue };
+                let Some(ad) = ctx.doc.resolve_dict(&a).cloned() else {
+                    continue;
+                };
+                let Some(ap) = ad.get("AP").and_then(|o| ctx.doc.resolve_dict(o)).cloned() else {
+                    continue;
+                };
                 for (_, v) in ap.iter() {
                     match v {
                         Object::Ref(r) if matches!(ctx.doc.get(*r), Some(Object::Stream(_))) => {
@@ -1182,10 +1374,10 @@ fn walk_content(ctx: &mut Ctx) {
                         o => {
                             if let Some(states) = ctx.doc.resolve(o).as_dict().cloned() {
                                 for (_, sv) in states.iter() {
-                                    if let Object::Ref(r) = sv {
-                                        if matches!(ctx.doc.get(*r), Some(Object::Stream(_))) {
-                                            walk_form(ctx, *r, None, CtxKind::Annot, &mut visited, 0);
-                                        }
+                                    if let Object::Ref(r) = sv
+                                        && matches!(ctx.doc.get(*r), Some(Object::Stream(_)))
+                                    {
+                                        walk_form(ctx, *r, None, CtxKind::Annot, &mut visited, 0);
                                     }
                                 }
                             }
@@ -1197,11 +1389,20 @@ fn walk_content(ctx: &mut Ctx) {
     }
 }
 
-fn walk_form(ctx: &mut Ctx, n: ObjNum, parent_res: Option<Object>, kind: CtxKind, visited: &mut HashSet<ObjNum>, depth: usize) {
+fn walk_form(
+    ctx: &mut Ctx,
+    n: ObjNum,
+    parent_res: Option<Object>,
+    kind: CtxKind,
+    visited: &mut HashSet<ObjNum>,
+    depth: usize,
+) {
     if depth > 40 || visited.contains(&n) {
         return;
     }
-    let Some(Object::Stream(s)) = ctx.doc.get(n) else { return };
+    let Some(Object::Stream(s)) = ctx.doc.get(n) else {
+        return;
+    };
     let mut res = s.dict.get("Resources").cloned();
     if res.is_none() {
         if let Some(pr) = parent_res {
@@ -1217,14 +1418,22 @@ fn walk_form(ctx: &mut Ctx, n: ObjNum, parent_res: Option<Object>, kind: CtxKind
             res = Some(Object::Dict(r));
         }
     }
-    if kind == CtxKind::Annot {
-        if let Some(Object::Stream(s)) = ctx.doc.get_mut(n) {
-            if !s.dict.has("BBox") {
-                s.dict.set("BBox", vec![Object::Int(0), Object::Int(0), Object::Int(1), Object::Int(1)]);
-            }
-            if !s.dict.has("Subtype") {
-                s.dict.set("Subtype", Object::name("Form"));
-            }
+    if kind == CtxKind::Annot
+        && let Some(Object::Stream(s)) = ctx.doc.get_mut(n)
+    {
+        if !s.dict.has("BBox") {
+            s.dict.set(
+                "BBox",
+                vec![
+                    Object::Int(0),
+                    Object::Int(0),
+                    Object::Int(1),
+                    Object::Int(1),
+                ],
+            );
+        }
+        if !s.dict.has("Subtype") {
+            s.dict.set("Subtype", Object::name("Form"));
         }
     }
     walk_stream(ctx, n, res.clone(), kind, visited, depth);
@@ -1245,30 +1454,60 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
     } else if depth > 12 {
         return;
     }
-    let Some(rd) = resources_of(&ctx.doc, &res) else { return };
-    if let Some(xo) = rd.get("XObject").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+    let Some(rd) = resources_of(&ctx.doc, &res) else {
+        return;
+    };
+    if let Some(xo) = rd
+        .get("XObject")
+        .and_then(|o| ctx.doc.resolve_dict(o))
+        .cloned()
+    {
         for (_, v) in xo.iter() {
             if let Object::Ref(r) = v {
                 let is_form = matches!(ctx.doc.get(*r), Some(Object::Stream(s)) if s.dict.name("Subtype") == Some(b"Form"));
                 if is_form {
-                    walk_form(ctx, *r, Some(res.clone()), CtxKind::Form, visited, depth + 1);
+                    walk_form(
+                        ctx,
+                        *r,
+                        Some(res.clone()),
+                        CtxKind::Form,
+                        visited,
+                        depth + 1,
+                    );
                 }
             }
         }
     }
-    if let Some(pat) = rd.get("Pattern").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+    if let Some(pat) = rd
+        .get("Pattern")
+        .and_then(|o| ctx.doc.resolve_dict(o))
+        .cloned()
+    {
         for (_, v) in pat.iter() {
             if let Object::Ref(r) = v {
                 let tiling = matches!(ctx.doc.get(*r), Some(Object::Stream(s)) if s.dict.get("PatternType").and_then(|o| o.as_i64()) == Some(1));
                 if tiling {
-                    walk_form(ctx, *r, Some(res.clone()), CtxKind::Pattern, visited, depth + 1);
+                    walk_form(
+                        ctx,
+                        *r,
+                        Some(res.clone()),
+                        CtxKind::Pattern,
+                        visited,
+                        depth + 1,
+                    );
                 }
             }
         }
     }
-    if let Some(fonts) = rd.get("Font").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+    if let Some(fonts) = rd
+        .get("Font")
+        .and_then(|o| ctx.doc.resolve_dict(o))
+        .cloned()
+    {
         for (_, v) in fonts.iter() {
-            let Some(fd) = ctx.doc.resolve_dict(v).cloned() else { continue };
+            let Some(fd) = ctx.doc.resolve_dict(v).cloned() else {
+                continue;
+            };
             if fd.name("Subtype") != Some(b"Type3") {
                 continue;
             }
@@ -1277,10 +1516,17 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
                 // explicit resources for the glyph procedures: the parent's,
                 // minus Type 3 fonts (which would make the graph cyclic)
                 let mut own = resources_of(&ctx.doc, &res).unwrap_or_default();
-                if let Some(fdict) = own.get("Font").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+                if let Some(fdict) = own
+                    .get("Font")
+                    .and_then(|o| ctx.doc.resolve_dict(o))
+                    .cloned()
+                {
                     let mut kept = Dict::new();
                     for (k, fv) in fdict.iter() {
-                        let t3 = ctx.doc.resolve_dict(fv).is_some_and(|x| x.name("Subtype") == Some(b"Type3"));
+                        let t3 = ctx
+                            .doc
+                            .resolve_dict(fv)
+                            .is_some_and(|x| x.name("Subtype") == Some(b"Type3"));
                         if !t3 {
                             kept.set_raw(k.clone(), fv.clone());
                         }
@@ -1288,16 +1534,27 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
                     own.set("Font", kept);
                 }
                 let rn = ctx.doc.add(Object::Dict(own));
-                if let Object::Ref(fr) = v {
-                    if let Some(fdm) = ctx.doc.get_mut(*fr).and_then(|o| o.as_dict_mut()) {
-                        fdm.set("Resources", Object::Ref(rn));
-                    }
+                if let Object::Ref(fr) = v
+                    && let Some(fdm) = ctx.doc.get_mut(*fr).and_then(|o| o.as_dict_mut())
+                {
+                    fdm.set("Resources", Object::Ref(rn));
                 }
             }
-            if let Some(cp) = fd.get("CharProcs").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+            if let Some(cp) = fd
+                .get("CharProcs")
+                .and_then(|o| ctx.doc.resolve_dict(o))
+                .cloned()
+            {
                 for (_, c) in cp.iter() {
                     if let Object::Ref(r) = c {
-                        walk_stream(ctx, *r, Some(fres.clone()), CtxKind::Type3, visited, depth + 1);
+                        walk_stream(
+                            ctx,
+                            *r,
+                            Some(fres.clone()),
+                            CtxKind::Type3,
+                            visited,
+                            depth + 1,
+                        );
                     }
                 }
             }
@@ -1306,13 +1563,29 @@ fn walk_resources(ctx: &mut Ctx, res: Object, visited: &mut HashSet<ObjNum>, dep
             }
         }
     }
-    if let Some(gs) = rd.get("ExtGState").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
+    if let Some(gs) = rd
+        .get("ExtGState")
+        .and_then(|o| ctx.doc.resolve_dict(o))
+        .cloned()
+    {
         for (_, v) in gs.iter() {
-            let Some(g) = ctx.doc.resolve_dict(v).cloned() else { continue };
-            if let Some(sm) = g.get("SMask").and_then(|o| ctx.doc.resolve_dict(o)).cloned() {
-                if let Some(Object::Ref(gr)) = sm.get("G") {
-                    walk_form(ctx, *gr, Some(res.clone()), CtxKind::Form, visited, depth + 1);
-                }
+            let Some(g) = ctx.doc.resolve_dict(v).cloned() else {
+                continue;
+            };
+            if let Some(sm) = g
+                .get("SMask")
+                .and_then(|o| ctx.doc.resolve_dict(o))
+                .cloned()
+                && let Some(Object::Ref(gr)) = sm.get("G")
+            {
+                walk_form(
+                    ctx,
+                    *gr,
+                    Some(res.clone()),
+                    CtxKind::Form,
+                    visited,
+                    depth + 1,
+                );
             }
         }
     }
@@ -1334,12 +1607,11 @@ fn note_cs(ctx: &mut Ctx, cs: &Object, res: Option<&Dict>) {
                 b"DeviceCMYK" | b"CMYK" => ctx.used_cmyk = true,
                 b"DeviceGray" | b"G" | b"Pattern" => {}
                 other => {
-                    if let Some(r) = res {
-                        if let Some(csd) = r.get("ColorSpace").and_then(|o| doc.resolve_dict(o)) {
-                            if let Some(v) = csd.get(std::str::from_utf8(other).unwrap_or("")) {
-                                stack.push(v.clone());
-                            }
-                        }
+                    if let Some(r) = res
+                        && let Some(csd) = r.get("ColorSpace").and_then(|o| doc.resolve_dict(o))
+                        && let Some(v) = csd.get(std::str::from_utf8(other).unwrap_or(""))
+                    {
+                        stack.push(v.clone());
                     }
                 }
             },
@@ -1355,12 +1627,21 @@ fn note_cs(ctx: &mut Ctx, cs: &Object, res: Option<&Dict>) {
     }
 }
 
-fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, visited: &mut HashSet<ObjNum>, _depth: usize) {
+fn walk_stream(
+    ctx: &mut Ctx,
+    n: ObjNum,
+    res: Option<Object>,
+    kind: CtxKind,
+    visited: &mut HashSet<ObjNum>,
+    _depth: usize,
+) {
     if !visited.insert(n) {
         return;
     }
     ctx.content_streams.push((n, res.clone()));
-    let Some(Object::Stream(s)) = ctx.doc.get(n) else { return };
+    let Some(Object::Stream(s)) = ctx.doc.get(n) else {
+        return;
+    };
     let Some(data) = filters::decode_full(s) else {
         ctx.warn("a content stream could not be decoded".into());
         return;
@@ -1417,16 +1698,25 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
                             let r = ctx.doc.add(Object::Dict(fd));
                             if let Some(rd_ref) = res.as_ref().and_then(|o| o.as_ref()) {
                                 let fname_s = String::from_utf8_lossy(fname).into_owned();
-                                let font_obj = ctx.doc.get(rd_ref).and_then(|o| o.as_dict()).and_then(|d| d.get("Font")).cloned();
+                                let font_obj = ctx
+                                    .doc
+                                    .get(rd_ref)
+                                    .and_then(|o| o.as_dict())
+                                    .and_then(|d| d.get("Font"))
+                                    .cloned();
                                 match font_obj {
                                     Some(Object::Ref(fr)) => {
-                                        if let Some(fdict) = ctx.doc.get_mut(fr).and_then(|o| o.as_dict_mut()) {
+                                        if let Some(fdict) =
+                                            ctx.doc.get_mut(fr).and_then(|o| o.as_dict_mut())
+                                        {
                                             fdict.set(&fname_s, Object::Ref(r));
                                         }
                                     }
                                     Some(Object::Dict(mut fdict)) => {
                                         fdict.set(&fname_s, Object::Ref(r));
-                                        if let Some(rdm) = ctx.doc.get_mut(rd_ref).and_then(|o| o.as_dict_mut()) {
+                                        if let Some(rdm) =
+                                            ctx.doc.get_mut(rd_ref).and_then(|o| o.as_dict_mut())
+                                        {
                                             rdm.set("Font", fdict);
                                         }
                                     }
@@ -1436,7 +1726,10 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
                             cur_font = Some(r);
                         }
                         _ => {
-                            ctx.warn(format!("font /{} used but not defined in resources", String::from_utf8_lossy(fname)));
+                            ctx.warn(format!(
+                                "font /{} used but not defined in resources",
+                                String::from_utf8_lossy(fname)
+                            ));
                         }
                     }
                 }
@@ -1459,34 +1752,42 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
                 }
             }
             b"gs" => {
-                if let Some(Object::Name(gname)) = op.args.first() {
-                    if rget(&ctx.doc, "ExtGState", gname).is_none() {
-                        changed = true;
-                        ctx.fix("removed reference to undefined ExtGState");
-                        continue;
-                    }
+                if let Some(Object::Name(gname)) = op.args.first()
+                    && rget(&ctx.doc, "ExtGState", gname).is_none()
+                {
+                    changed = true;
+                    ctx.fix("removed reference to undefined ExtGState");
+                    continue;
                 }
             }
             b"Do" => {
-                if let Some(Object::Name(x)) = op.args.first() {
-                    if rget(&ctx.doc, "XObject", x).is_none() {
-                        changed = true;
-                        ctx.fix("removed reference to undefined XObject");
-                        continue;
-                    }
+                if let Some(Object::Name(x)) = op.args.first()
+                    && rget(&ctx.doc, "XObject", x).is_none()
+                {
+                    changed = true;
+                    ctx.fix("removed reference to undefined XObject");
+                    continue;
                 }
             }
             b"sh" => {
-                if let Some(Object::Name(x)) = op.args.first() {
-                    if rget(&ctx.doc, "Shading", x).is_none() {
-                        changed = true;
-                        ctx.fix("removed reference to undefined shading");
-                        continue;
-                    }
+                if let Some(Object::Name(x)) = op.args.first()
+                    && rget(&ctx.doc, "Shading", x).is_none()
+                {
+                    changed = true;
+                    ctx.fix("removed reference to undefined shading");
+                    continue;
                 }
             }
             b"ri" => {
-                if !matches!(op.args.first().and_then(|o| o.as_name()), Some(b"RelativeColorimetric" | b"AbsoluteColorimetric" | b"Perceptual" | b"Saturation")) {
+                if !matches!(
+                    op.args.first().and_then(|o| o.as_name()),
+                    Some(
+                        b"RelativeColorimetric"
+                            | b"AbsoluteColorimetric"
+                            | b"Perceptual"
+                            | b"Saturation"
+                    )
+                ) {
                     op.args = vec![Object::name("RelativeColorimetric")];
                     changed = true;
                     ctx.fix("fixed rendering intent operator");
@@ -1497,10 +1798,10 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
                     op = new;
                     changed = true;
                 }
-                if let Some((d, _)) = op.inline_image() {
-                    if let Some(cs) = d.get("CS").or_else(|| d.get("ColorSpace")) {
-                        cs_notes.push(cs.clone());
-                    }
+                if let Some((d, _)) = op.inline_image()
+                    && let Some(cs) = d.get("CS").or_else(|| d.get("ColorSpace"))
+                {
+                    cs_notes.push(cs.clone());
                 }
             }
             b"d0" | b"d1" if kind != CtxKind::Type3 => {
@@ -1520,7 +1821,10 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
         // a raw CR in a literal string reads as LF per the spec, but some
         // readers keep CR: carry both codes
         if s.contains(&b'\n') {
-            let alt: Vec<u8> = s.iter().map(|&b| if b == b'\n' { b'\r' } else { b }).collect();
+            let alt: Vec<u8> = s
+                .iter()
+                .map(|&b| if b == b'\n' { b'\r' } else { b })
+                .collect();
             ctx.font_usage.entry(f).or_default().insert(alt);
         }
         ctx.font_usage.entry(f).or_default().insert(s);
@@ -1555,18 +1859,31 @@ fn fix_inline_image(ctx: &mut Ctx, op: &Op) -> Option<Op> {
             ctx.fix("cleared inline image Interpolate");
         }
     }
-    for k in ["Intent"] {
-        if let Some(i) = d.get(k) {
-            if !matches!(i.as_name(), Some(b"RelativeColorimetric" | b"AbsoluteColorimetric" | b"Perceptual" | b"Saturation")) {
-                d.remove(k);
-                changed = true;
-            }
+    {
+        let k = "Intent";
+        if let Some(i) = d.get(k)
+            && !matches!(
+                i.as_name(),
+                Some(
+                    b"RelativeColorimetric"
+                        | b"AbsoluteColorimetric"
+                        | b"Perceptual"
+                        | b"Saturation"
+                )
+            )
+        {
+            d.remove(k);
+            changed = true;
         }
     }
     let fkey = if d.has("F") { "F" } else { "Filter" };
     let fl: Vec<Vec<u8>> = match d.get(fkey) {
         Some(Object::Name(n)) => vec![filters::expand(n)],
-        Some(Object::Array(a)) => a.iter().filter_map(|o| o.as_name()).map(filters::expand).collect(),
+        Some(Object::Array(a)) => a
+            .iter()
+            .filter_map(|o| o.as_name())
+            .map(filters::expand)
+            .collect(),
         _ => vec![],
     };
     if fl.iter().any(|f| f == b"LZWDecode") {
@@ -1601,14 +1918,28 @@ fn fix_inline_image(ctx: &mut Ctx, op: &Op) -> Option<Op> {
                 data = cur;
             } else {
                 // keep image codec on top of the decoded data
-                d.set("F", if rest.len() == 1 { rest.pop().unwrap() } else { Object::Array(rest) });
+                d.set(
+                    "F",
+                    if rest.len() == 1 {
+                        rest.pop().unwrap()
+                    } else {
+                        Object::Array(rest)
+                    },
+                );
                 data = cur;
             }
             changed = true;
             ctx.fix("decoded LZW inline image");
         }
     }
-    if changed { Some(Op { op: b"BI".to_vec(), args: vec![Object::Dict(d), Object::String(data)] }) } else { None }
+    if changed {
+        Some(Op {
+            op: b"BI".to_vec(),
+            args: vec![Object::Dict(d), Object::String(data)],
+        })
+    } else {
+        None
+    }
 }
 
 // ----------------------------------------------------------------- colour
@@ -1650,7 +1981,9 @@ fn fix_colour(ctx: &mut Ctx) {
                             // resource dict of colour spaces, or DeviceN attributes
                             for (k, y) in cs.iter() {
                                 if k == b"Process" {
-                                    if let Some(pc) = ctx.doc.resolve_dict(y).and_then(|p| p.get("ColorSpace")) {
+                                    if let Some(pc) =
+                                        ctx.doc.resolve_dict(y).and_then(|p| p.get("ColorSpace"))
+                                    {
                                         stack.push(pc.clone());
                                     }
                                 } else {
@@ -1666,23 +1999,35 @@ fn fix_colour(ctx: &mut Ctx) {
     }
     // Existing output intent with a usable profile?
     let mut existing: Option<(ObjNum, icc::IccInfo)> = None;
-    if let Some(ois) = ctx.doc.catalog().get("OutputIntents").map(|o| ctx.doc.resolve(o).clone()) {
-        if let Some(arr) = ois.as_array() {
-            for oi in arr {
-                let Some(d) = ctx.doc.resolve_dict(oi) else { continue };
-                if let Some(Object::Ref(p)) = d.get("DestOutputProfile") {
-                    if let Some(Object::Stream(s)) = ctx.doc.get(*p) {
-                        if let Some(data) = filters::decode_full(s) {
-                            if let Some(info) = icc::info(&data) {
-                                let class_ok = matches!(&info.class, b"prtr" | b"mntr");
-                                let ver_ok = if ctx.opts.part == 1 { info.major < 4 } else { info.major <= 4 };
-                                if class_ok && ver_ok && matches!(info.components, 1 | 3 | 4) && &info.space != b"Lab " {
-                                    existing = Some((*p, info));
-                                    break;
-                                }
-                            }
-                        }
-                    }
+    if let Some(ois) = ctx
+        .doc
+        .catalog()
+        .get("OutputIntents")
+        .map(|o| ctx.doc.resolve(o).clone())
+        && let Some(arr) = ois.as_array()
+    {
+        for oi in arr {
+            let Some(d) = ctx.doc.resolve_dict(oi) else {
+                continue;
+            };
+            if let Some(Object::Ref(p)) = d.get("DestOutputProfile")
+                && let Some(Object::Stream(s)) = ctx.doc.get(*p)
+                && let Some(data) = filters::decode_full(s)
+                && let Some(info) = icc::info(&data)
+            {
+                let class_ok = matches!(&info.class, b"prtr" | b"mntr");
+                let ver_ok = if ctx.opts.part == 1 {
+                    info.major < 4
+                } else {
+                    info.major <= 4
+                };
+                if class_ok
+                    && ver_ok
+                    && matches!(info.components, 1 | 3 | 4)
+                    && &info.space != b"Lab "
+                {
+                    existing = Some((*p, info));
+                    break;
                 }
             }
         }
@@ -1715,19 +2060,27 @@ fn fix_colour(ctx: &mut Ctx) {
     let mut oi = Dict::new();
     oi.set("Type", Object::name("OutputIntent"));
     oi.set("S", Object::name("GTS_PDFA1"));
-    oi.set("OutputConditionIdentifier", Object::string(match space {
-        OutSpace::Rgb => "sRGB",
-        OutSpace::Cmyk => "CMYK",
-        OutSpace::Gray => "Gray",
-    }));
-    oi.set("Info", Object::string(match space {
-        OutSpace::Rgb => "sRGB IEC61966-2.1",
-        OutSpace::Cmyk => "CMYK",
-        OutSpace::Gray => "Gray",
-    }));
+    oi.set(
+        "OutputConditionIdentifier",
+        Object::string(match space {
+            OutSpace::Rgb => "sRGB",
+            OutSpace::Cmyk => "CMYK",
+            OutSpace::Gray => "Gray",
+        }),
+    );
+    oi.set(
+        "Info",
+        Object::string(match space {
+            OutSpace::Rgb => "sRGB IEC61966-2.1",
+            OutSpace::Cmyk => "CMYK",
+            OutSpace::Gray => "Gray",
+        }),
+    );
     oi.set("DestOutputProfile", Object::Ref(profile));
     let oin = ctx.doc.add(Object::Dict(oi));
-    ctx.doc.catalog_mut().set("OutputIntents", vec![Object::Ref(oin)]);
+    ctx.doc
+        .catalog_mut()
+        .set("OutputIntents", vec![Object::Ref(oin)]);
 
     // Device spaces that don't match the output intent need Default spaces
     let need_rgb = ctx.used_rgb && space != OutSpace::Rgb;
@@ -1740,13 +2093,19 @@ fn fix_colour(ctx: &mut Ctx) {
     let mut defaults: Vec<(&str, &str, ObjNum)> = Vec::new();
     if need_rgb {
         let p = ctx.doc.add(icc_stream(icc::srgb(), 3));
-        let cs = ctx.doc.add(Object::Array(vec![Object::name("ICCBased"), Object::Ref(p)]));
+        let cs = ctx.doc.add(Object::Array(vec![
+            Object::name("ICCBased"),
+            Object::Ref(p),
+        ]));
         defaults.push(("DefaultRGB", "DeviceRGB", cs));
         ctx.fix("added DefaultRGB colour space");
     }
     if need_cmyk {
         let p = ctx.doc.add(icc_stream(icc::cmyk(), 4));
-        let cs = ctx.doc.add(Object::Array(vec![Object::name("ICCBased"), Object::Ref(p)]));
+        let cs = ctx.doc.add(Object::Array(vec![
+            Object::name("ICCBased"),
+            Object::Ref(p),
+        ]));
         defaults.push(("DefaultCMYK", "DeviceCMYK", cs));
         ctx.fix("added DefaultCMYK colour space");
     }
@@ -1763,7 +2122,12 @@ fn fix_colour(ctx: &mut Ctx) {
     res_nums.sort_unstable();
     res_nums.dedup();
     for r in res_nums {
-        let cs_entry = ctx.doc.get(r).and_then(|o| o.as_dict()).and_then(|d| d.get("ColorSpace")).cloned();
+        let cs_entry = ctx
+            .doc
+            .get(r)
+            .and_then(|o| o.as_dict())
+            .and_then(|d| d.get("ColorSpace"))
+            .cloned();
         let mut csd = match &cs_entry {
             Some(o) => ctx.doc.resolve_dict(o).cloned().unwrap_or_default(),
             None => Dict::new(),
@@ -1786,7 +2150,9 @@ fn fix_colour(ctx: &mut Ctx) {
     // shadings, groups, Indexed bases, alternates) with the ICC space.
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     for n in nums {
-        let Some(mut o) = ctx.doc.objects.remove(&n) else { continue };
+        let Some(mut o) = ctx.doc.objects.remove(&n) else {
+            continue;
+        };
         let mut replaced = 0;
         if let Some(d) = o.as_dict_mut() {
             let is_image = d.name("Subtype") == Some(b"Image");
@@ -1796,35 +2162,36 @@ fn fix_colour(ctx: &mut Ctx) {
                 if let Some(cs) = d.get_mut("ColorSpace").or(None) {
                     replaced += replace_device(cs, &defaults);
                 }
-                if is_group {
-                    if let Some(cs) = d.get_mut("CS") {
-                        replaced += replace_device(cs, &defaults);
-                    }
+                if is_group && let Some(cs) = d.get_mut("CS") {
+                    replaced += replace_device(cs, &defaults);
                 }
             }
-            if let Some(g) = d.get_mut("Group") {
-                if let Object::Dict(gd) = g {
-                    if let Some(cs) = gd.get_mut("CS") {
-                        replaced += replace_device(cs, &defaults);
-                    }
-                }
+            if let Some(g) = d.get_mut("Group")
+                && let Object::Dict(gd) = g
+                && let Some(cs) = gd.get_mut("CS")
+            {
+                replaced += replace_device(cs, &defaults);
             }
         }
         if let Object::Array(a) = &mut o {
             // colour space arrays stored as objects: Indexed/Separation/DeviceN
-            if a.first().and_then(|x| x.as_name()).is_some_and(|nm| matches!(nm, b"Indexed" | b"Separation" | b"DeviceN" | b"I")) {
+            if a.first()
+                .and_then(|x| x.as_name())
+                .is_some_and(|nm| matches!(nm, b"Indexed" | b"Separation" | b"DeviceN" | b"I"))
+            {
                 for x in a.iter_mut().skip(1) {
                     replaced += replace_device(x, &defaults);
                 }
             }
         }
         if let Some(d) = o.as_dict_mut() {
-            if d.has("Components") && d.has("ColorSpace") && !d.has("Type") {
-                if let Some(cs) = d.get_mut("ColorSpace") {
-                    if replace_device(cs, &defaults) > 0 {
-                        replaced += 1;
-                    }
-                }
+            if d.has("Components")
+                && d.has("ColorSpace")
+                && !d.has("Type")
+                && let Some(cs) = d.get_mut("ColorSpace")
+                && replace_device(cs, &defaults) > 0
+            {
+                replaced += 1;
             }
             if d.has("Process") || (d.has("Colorants") && !d.has("Type")) {
                 let mut tmp = Object::Dict(d.clone());
@@ -1873,19 +2240,21 @@ fn replace_device(o: &mut Object, defaults: &[(&str, &str, ObjNum)]) -> usize {
         Object::Array(a) => {
             let head = a.first().and_then(|x| x.as_name()).map(|x| x.to_vec());
             match head.as_deref() {
-                Some(b"Indexed" | b"I" | b"Separation" | b"DeviceN" | b"Pattern") => {
-                    a.iter_mut().skip(1).map(|x| replace_device(x, defaults)).sum()
-                }
+                Some(b"Indexed" | b"I" | b"Separation" | b"DeviceN" | b"Pattern") => a
+                    .iter_mut()
+                    .skip(1)
+                    .map(|x| replace_device(x, defaults))
+                    .sum(),
                 _ => 0,
             }
         }
         Object::Dict(d) => {
             // DeviceN attributes: Process colour space and Colorants
             let mut n = 0;
-            if let Some(Object::Dict(p)) = d.get_mut("Process") {
-                if let Some(cs) = p.get_mut("ColorSpace") {
-                    n += replace_device(cs, defaults);
-                }
+            if let Some(Object::Dict(p)) = d.get_mut("Process")
+                && let Some(cs) = p.get_mut("ColorSpace")
+            {
+                n += replace_device(cs, defaults);
             }
             if let Some(Object::Dict(c)) = d.get_mut("Colorants") {
                 for (_, v) in c.0.iter_mut() {
@@ -1921,10 +2290,10 @@ fn fix_icc_profiles(ctx: &mut Ctx) {
     for n in &nums {
         let mut o = ctx.doc.objects.remove(n).unwrap();
         visit_arrays(&mut o, &mut |a| {
-            if a.first().and_then(|x| x.as_name()) == Some(b"ICCBased") {
-                if let Some(Object::Ref(r)) = a.get(1) {
-                    refs.push(*r);
-                }
+            if a.first().and_then(|x| x.as_name()) == Some(b"ICCBased")
+                && let Some(Object::Ref(r)) = a.get(1)
+            {
+                refs.push(*r);
             }
         });
         ctx.doc.objects.insert(*n, o);
@@ -1932,33 +2301,44 @@ fn fix_icc_profiles(ctx: &mut Ctx) {
     refs.sort_unstable();
     refs.dedup();
     for r in refs {
-        let Some(Object::Stream(s)) = ctx.doc.get(r) else { continue };
+        let Some(Object::Stream(s)) = ctx.doc.get(r) else {
+            continue;
+        };
         let n = s.dict.get("N").and_then(|o| o.as_i64()).unwrap_or(0);
         let data = filters::decode_full(s);
         let info = data.as_deref().and_then(icc::info);
         let ok = info.as_ref().is_some_and(|i| {
-            let ver_ok = if ctx.opts.part == 1 { i.major <= 2 } else { (2..=4).contains(&i.major) };
+            let ver_ok = if ctx.opts.part == 1 {
+                i.major <= 2
+            } else {
+                (2..=4).contains(&i.major)
+            };
             ver_ok
                 && matches!(&i.class, b"scnr" | b"mntr" | b"prtr" | b"spac")
                 && i.components > 0
                 && (n == 0 || i.components as i64 == n)
         });
         if ok {
-            if n == 0 {
-                if let Some(Object::Stream(s)) = ctx.doc.get_mut(r) {
-                    s.dict.set("N", info.unwrap().components as i64);
-                }
+            if n == 0
+                && let Some(Object::Stream(s)) = ctx.doc.get_mut(r)
+            {
+                s.dict.set("N", info.unwrap().components as i64);
             }
             continue;
         }
-        let comps = if n > 0 { n } else { info.map(|i| i.components as i64).unwrap_or(3) };
+        let comps = if n > 0 {
+            n
+        } else {
+            info.map(|i| i.components as i64).unwrap_or(3)
+        };
         let prof = match comps {
             1 => icc::gray(),
             4 => icc::cmyk(),
             _ => icc::srgb(),
         };
         let mut ns = Stream::default();
-        ns.dict.set("N", if matches!(comps, 1 | 4) { comps } else { 3 });
+        ns.dict
+            .set("N", if matches!(comps, 1 | 4) { comps } else { 3 });
         filters::set_stream_data(&mut ns, &prof, &[]);
         ctx.doc.objects.insert(r, Object::Stream(ns));
         ctx.fix("replaced invalid ICC profile");
@@ -1968,7 +2348,8 @@ fn fix_icc_profiles(ctx: &mut Ctx) {
 /// All Separation colour spaces with the same colorant name must share the
 /// alternate space and tint transform.
 fn unify_separations(ctx: &mut Ctx) {
-    let mut canon: std::collections::HashMap<Vec<u8>, (Object, Object)> = std::collections::HashMap::new();
+    let mut canon: std::collections::HashMap<Vec<u8>, (Object, Object)> =
+        std::collections::HashMap::new();
     let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
     let mut changed = 0;
     // first pass: pick canonical alternate/tint per name, making them indirect
@@ -1977,18 +2358,19 @@ fn unify_separations(ctx: &mut Ctx) {
         let mut o = ctx.doc.objects.remove(n).unwrap();
         let mut next_id = 0u32;
         visit_arrays(&mut o, &mut |a| {
-            if a.len() >= 4 && a[0].as_name() == Some(b"Separation") {
-                if let Some(name) = a[1].as_name().map(|x| x.to_vec()) {
-                    match canon.get(&name) {
-                        None => {
-                            canon.insert(name, (a[2].clone(), a[3].clone()));
-                        }
-                        Some((alt, tint)) => {
-                            if a[2] != *alt || a[3] != *tint {
-                                a[2] = alt.clone();
-                                a[3] = tint.clone();
-                                changed += 1;
-                            }
+            if a.len() >= 4
+                && a[0].as_name() == Some(b"Separation")
+                && let Some(name) = a[1].as_name().map(|x| x.to_vec())
+            {
+                match canon.get(&name) {
+                    None => {
+                        canon.insert(name, (a[2].clone(), a[3].clone()));
+                    }
+                    Some((alt, tint)) => {
+                        if a[2] != *alt || a[3] != *tint {
+                            a[2] = alt.clone();
+                            a[3] = tint.clone();
+                            changed += 1;
                         }
                     }
                 }
@@ -2009,10 +2391,16 @@ fn unify_separations(ctx: &mut Ctx) {
 
 fn fix_metadata(ctx: &mut Ctx) {
     let info_obj = ctx.doc.trailer.get("Info").cloned();
-    let info = info_obj.as_ref().and_then(|o| ctx.doc.resolve_dict(o)).cloned().unwrap_or_default();
+    let info = info_obj
+        .as_ref()
+        .and_then(|o| ctx.doc.resolve_dict(o))
+        .cloned()
+        .unwrap_or_default();
     let text = |k: &str| -> Option<String> {
         let s = info.get(k).map(|o| ctx.doc.resolve(o))?.as_string()?;
-        let t = xmp::xml_clean(&xmp::decode_text(s)).trim_end_matches('\0').to_string();
+        let t = xmp::xml_clean(&xmp::decode_text(s))
+            .trim_end_matches('\0')
+            .to_string();
         if t.trim().is_empty() { None } else { Some(t) }
     };
     let date = |k: &str| -> Option<PdfDate> {
@@ -2048,7 +2436,18 @@ fn fix_metadata(ctx: &mut Ctx) {
     let mut ni = Dict::new();
     for (k, v) in info.iter() {
         let ks = String::from_utf8_lossy(k).into_owned();
-        if matches!(ks.as_str(), "Title" | "Author" | "Subject" | "Keywords" | "Creator" | "Producer" | "CreationDate" | "ModDate" | "Trapped") {
+        if matches!(
+            ks.as_str(),
+            "Title"
+                | "Author"
+                | "Subject"
+                | "Keywords"
+                | "Creator"
+                | "Producer"
+                | "CreationDate"
+                | "ModDate"
+                | "Trapped"
+        ) {
             continue;
         }
         let v = ctx.doc.resolve(v).clone();

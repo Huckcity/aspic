@@ -11,6 +11,12 @@ fn main() {
     for code in a[3..].iter().map(|x| x.parse::<usize>().unwrap()) {
         let name = enc.as_ref().and_then(|e| e[code].clone());
         let gid = name.as_deref().and_then(|nm| c.gid_by_name(nm));
-        println!("code {code} name {:?} gid {:?} width {:?} scale {}", name, gid, gid.and_then(|g| c.width(g)), c.scale(0));
+        println!(
+            "code {code} name {:?} gid {:?} width {:?} scale {}",
+            name,
+            gid,
+            gid.and_then(|g| c.width(g)),
+            c.scale(0)
+        );
     }
 }

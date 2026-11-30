@@ -6,7 +6,10 @@ pub fn is_white(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\x0c' | b'\0')
 }
 pub fn is_delim(b: u8) -> bool {
-    matches!(b, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+    matches!(
+        b,
+        b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%'
+    )
 }
 pub fn is_regular(b: u8) -> bool {
     !is_white(b) && !is_delim(b)
@@ -288,7 +291,11 @@ pub fn parse_number(w: &[u8]) -> Option<Token> {
         Some(Token::Int(if neg { -v } else { v }))
     } else {
         let s = std::str::from_utf8(rest).ok()?;
-        let s = if s.starts_with('.') { format!("0{s}") } else { s.to_string() };
+        let s = if s.starts_with('.') {
+            format!("0{s}")
+        } else {
+            s.to_string()
+        };
         let s = if s.ends_with('.') { format!("{s}0") } else { s };
         let v: f64 = s.parse().ok()?;
         Some(Token::Real(if neg { -v } else { v }))
@@ -304,7 +311,10 @@ pub struct ObjParser<'a> {
 
 impl<'a> ObjParser<'a> {
     pub fn new(data: &'a [u8], pos: usize) -> Self {
-        ObjParser { lex: Lexer::new(data, pos), peeked: Vec::new() }
+        ObjParser {
+            lex: Lexer::new(data, pos),
+            peeked: Vec::new(),
+        }
     }
 
     pub fn next_token(&mut self) -> Option<Token> {
@@ -338,10 +348,12 @@ impl<'a> ObjParser<'a> {
                 let t2 = self.next_token();
                 if let Some(Token::Int(g)) = t2 {
                     let t3 = self.next_token();
-                    if let Some(Token::Keyword(ref k)) = t3 {
-                        if k == b"R" && i >= 0 && g >= 0 {
-                            return Object::Ref(i.clamp(0, u32::MAX as i64) as u32);
-                        }
+                    if let Some(Token::Keyword(ref k)) = t3
+                        && k == b"R"
+                        && i >= 0
+                        && g >= 0
+                    {
+                        return Object::Ref(i.clamp(0, u32::MAX as i64) as u32);
                     }
                     if let Some(t3) = t3 {
                         self.push_back(t3);
@@ -419,5 +431,8 @@ impl<'a> ObjParser<'a> {
 }
 
 fn is_terminal_kw(k: &[u8]) -> bool {
-    matches!(k, b"endobj" | b"stream" | b"endstream" | b"obj" | b"xref" | b"trailer" | b"startxref")
+    matches!(
+        k,
+        b"endobj" | b"stream" | b"endstream" | b"obj" | b"xref" | b"trailer" | b"startxref"
+    )
 }

@@ -63,7 +63,10 @@ pub fn bundled(family: Family, bold: bool, italic: bool) -> Option<FontProgram> 
             Family::Symbol => (bundled::MATH, "Noto Sans Math"),
             Family::Dingbats => (bundled::SYMBOLS, "Noto Sans Symbols 2"),
         };
-        Some(FontProgram { data: Arc::new(data.to_vec()), origin: format!("bundled {name}") })
+        Some(FontProgram {
+            data: Arc::new(data.to_vec()),
+            origin: format!("bundled {name}"),
+        })
     }
     #[cfg(not(feature = "bundled-fonts"))]
     {
@@ -79,25 +82,41 @@ struct Index {
 }
 
 fn norm(s: &str) -> String {
-    s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 fn name_strings(f: &TtFont) -> Vec<(u16, String)> {
     let mut out = Vec::new();
-    let Some(t) = f.table(b"name") else { return out };
+    let Some(t) = f.table(b"name") else {
+        return out;
+    };
     let count = u16_at(t, 2).unwrap_or(0) as usize;
     let so = u16_at(t, 4).unwrap_or(0) as usize;
     for i in 0..count {
         let r = 6 + i * 12;
-        let (Some(pid), Some(nid), Some(len), Some(off)) = (u16_at(t, r), u16_at(t, r + 6), u16_at(t, r + 8), u16_at(t, r + 10)) else {
+        let (Some(pid), Some(nid), Some(len), Some(off)) = (
+            u16_at(t, r),
+            u16_at(t, r + 6),
+            u16_at(t, r + 8),
+            u16_at(t, r + 10),
+        ) else {
             break;
         };
         if !matches!(nid, 1 | 2 | 4 | 6) {
             continue;
         }
-        let Some(raw) = t.get(so + off as usize..so + off as usize + len as usize) else { continue };
+        let Some(raw) = t.get(so + off as usize..so + off as usize + len as usize) else {
+            continue;
+        };
         let s = if pid == 3 || pid == 0 {
-            let u: Vec<u16> = raw.chunks(2).filter(|c| c.len() == 2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            let u: Vec<u16> = raw
+                .chunks(2)
+                .filter(|c| c.len() == 2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .collect();
             String::from_utf16_lossy(&u)
         } else {
             String::from_utf8_lossy(raw).into_owned()
@@ -111,31 +130,51 @@ fn scan_dir(dir: &Path, idx: &mut Index, depth: usize) {
     if depth > 6 {
         return;
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {
             scan_dir(&p, idx, depth + 1);
             continue;
         }
-        let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = p
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if ext != "ttf" {
             continue;
         }
-        let Ok(data) = std::fs::read(&p) else { continue };
-        let Some(f) = TtFont::parse(&data) else { continue };
+        let Ok(data) = std::fs::read(&p) else {
+            continue;
+        };
+        let Some(f) = TtFont::parse(&data) else {
+            continue;
+        };
         if !f.has_glyf() {
             continue;
         }
         let names = name_strings(&f);
-        let fam = names.iter().find(|(n, _)| *n == 1).map(|(_, s)| s.clone()).unwrap_or_default();
-        let sub = names.iter().find(|(n, _)| *n == 2).map(|(_, s)| s.clone()).unwrap_or_default();
+        let fam = names
+            .iter()
+            .find(|(n, _)| *n == 1)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
+        let sub = names
+            .iter()
+            .find(|(n, _)| *n == 2)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
         for (nid, s) in &names {
             if *nid == 6 || *nid == 4 {
                 idx.by_name.entry(norm(s)).or_insert_with(|| p.clone());
             }
         }
-        idx.by_name.entry(norm(&format!("{fam}{sub}"))).or_insert_with(|| p.clone());
+        idx.by_name
+            .entry(norm(&format!("{fam}{sub}")))
+            .or_insert_with(|| p.clone());
         if sub.eq_ignore_ascii_case("regular") {
             idx.by_name.entry(norm(&fam)).or_insert_with(|| p.clone());
         }
@@ -209,10 +248,13 @@ pub fn find_named(name: &str, dirs: &[PathBuf], system: bool) -> Option<FontProg
     let trimmed = base.trim_end_matches("MT").trim_end_matches("PS");
     keys.push(norm(trimmed));
     for k in keys {
-        if let Some(p) = idx.by_name.get(&k) {
-            if let Some(d) = load(p) {
-                return Some(FontProgram { data: d, origin: p.display().to_string() });
-            }
+        if let Some(p) = idx.by_name.get(&k)
+            && let Some(d) = load(p)
+        {
+            return Some(FontProgram {
+                data: d,
+                origin: p.display().to_string(),
+            });
         }
     }
     None

@@ -12,7 +12,10 @@ pub struct Op {
 
 impl Op {
     pub fn new(op: &str, args: Vec<Object>) -> Op {
-        Op { op: op.as_bytes().to_vec(), args }
+        Op {
+            op: op.as_bytes().to_vec(),
+            args,
+        }
     }
     pub fn is(&self, s: &str) -> bool {
         self.op == s.as_bytes()
@@ -53,7 +56,9 @@ pub fn expand_inline_value(v: &Object) -> Object {
             b"RGB" => Object::name("DeviceRGB"),
             b"CMYK" => Object::name("DeviceCMYK"),
             b"I" => Object::name("Indexed"),
-            b"AHx" | b"A85" | b"LZW" | b"Fl" | b"RL" | b"CCF" | b"DCT" => Object::Name(crate::filters::expand(n)),
+            b"AHx" | b"A85" | b"LZW" | b"Fl" | b"RL" | b"CCF" | b"DCT" => {
+                Object::Name(crate::filters::expand(n))
+            }
             _ => Object::Name(n.to_vec()),
         }
     };
@@ -80,8 +85,17 @@ fn inline_len(d: &Dict) -> Option<usize> {
     }
     let w = full.get("Width")?.as_i64()? as usize;
     let h = full.get("Height")?.as_i64()? as usize;
-    let mask = full.get("ImageMask").and_then(|o| o.as_bool()).unwrap_or(false);
-    let bpc = if mask { 1 } else { full.get("BitsPerComponent").and_then(|o| o.as_i64()).unwrap_or(8) as usize };
+    let mask = full
+        .get("ImageMask")
+        .and_then(|o| o.as_bool())
+        .unwrap_or(false);
+    let bpc = if mask {
+        1
+    } else {
+        full.get("BitsPerComponent")
+            .and_then(|o| o.as_i64())
+            .unwrap_or(8) as usize
+    };
     let comps = if mask {
         1
     } else {
@@ -144,15 +158,23 @@ pub fn parse(data: &[u8]) -> Vec<Op> {
                         pos += 1;
                     }
                     let (img, end) = match inline_len(&d) {
-                        Some(n) if pos + n <= data.len() && ei_follows(data, pos + n) => (data[pos..pos + n].to_vec(), skip_ei(data, pos + n)),
+                        Some(n) if pos + n <= data.len() && ei_follows(data, pos + n) => {
+                            (data[pos..pos + n].to_vec(), skip_ei(data, pos + n))
+                        }
                         _ => find_ei(data, pos),
                     };
-                    ops.push(Op { op: b"BI".to_vec(), args: vec![Object::Dict(d), Object::String(img)] });
+                    ops.push(Op {
+                        op: b"BI".to_vec(),
+                        args: vec![Object::Dict(d), Object::String(img)],
+                    });
                     p = ObjParser::new(data, end);
                     args.clear();
                     continue;
                 }
-                ops.push(Op { op: k, args: std::mem::take(&mut args) });
+                ops.push(Op {
+                    op: k,
+                    args: std::mem::take(&mut args),
+                });
             }
             Token::ArrayEnd | Token::DictEnd | Token::BraceStart | Token::BraceEnd => {}
             t => {
@@ -168,7 +190,10 @@ fn ei_follows(data: &[u8], mut pos: usize) -> bool {
     while pos < data.len() && is_white(data[pos]) {
         pos += 1;
     }
-    data[pos..].starts_with(b"EI") && data.get(pos + 2).is_none_or(|&b| is_white(b) || crate::lexer::is_delim(b))
+    data[pos..].starts_with(b"EI")
+        && data
+            .get(pos + 2)
+            .is_none_or(|&b| is_white(b) || crate::lexer::is_delim(b))
 }
 
 fn skip_ei(data: &[u8], mut pos: usize) -> usize {

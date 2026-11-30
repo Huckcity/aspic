@@ -16,7 +16,10 @@ fn decrypt(data: &[u8], r: u16) -> Vec<u8> {
     data.iter()
         .map(|&c| {
             let p = c ^ (r >> 8) as u8;
-            r = (c as u16).wrapping_add(r).wrapping_mul(52845).wrapping_add(22719);
+            r = (c as u16)
+                .wrapping_add(r)
+                .wrapping_mul(52845)
+                .wrapping_add(22719);
             p
         })
         .collect()
@@ -27,7 +30,10 @@ fn encrypt(data: &[u8], r: u16) -> Vec<u8> {
     data.iter()
         .map(|&p| {
             let c = p ^ (r >> 8) as u8;
-            r = (c as u16).wrapping_add(r).wrapping_mul(52845).wrapping_add(22719);
+            r = (c as u16)
+                .wrapping_add(r)
+                .wrapping_mul(52845)
+                .wrapping_add(22719);
             c
         })
         .collect()
@@ -74,7 +80,10 @@ fn find(h: &[u8], n: &[u8], from: usize) -> Option<usize> {
     if from >= h.len() {
         return None;
     }
-    h[from..].windows(n.len()).position(|w| w == n).map(|p| p + from)
+    h[from..]
+        .windows(n.len())
+        .position(|w| w == n)
+        .map(|p| p + from)
 }
 
 fn is_ws(b: u8) -> bool {
@@ -93,7 +102,10 @@ fn token(d: &[u8], mut i: usize) -> Option<(&[u8], usize)> {
     if d[i] == b'/' {
         i += 1;
     }
-    while i < d.len() && !is_ws(d[i]) && !(i > s && matches!(d[i], b'/' | b'[' | b']' | b'{' | b'}')) {
+    while i < d.len()
+        && !is_ws(d[i])
+        && !(i > s && matches!(d[i], b'/' | b'[' | b']' | b'{' | b'}'))
+    {
         i += 1;
     }
     Some((&d[s..i], i))
@@ -114,8 +126,18 @@ impl Type1 {
         let mut enc = d[start..].to_vec();
         // hex form?
         if enc.len() >= 4 && enc[..4].iter().all(|b| b.is_ascii_hexdigit()) {
-            let hex: Vec<u8> = enc.iter().copied().filter(|b| b.is_ascii_hexdigit()).collect();
-            enc = hex.chunks(2).filter(|c| c.len() == 2).map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap_or("00"), 16).unwrap_or(0)).collect();
+            let hex: Vec<u8> = enc
+                .iter()
+                .copied()
+                .filter(|b| b.is_ascii_hexdigit())
+                .collect();
+            enc = hex
+                .chunks(2)
+                .filter(|c| c.len() == 2)
+                .map(|c| {
+                    u8::from_str_radix(std::str::from_utf8(c).unwrap_or("00"), 16).unwrap_or(0)
+                })
+                .collect();
         }
         let dec = decrypt(&enc, EEXEC_R);
         if dec.len() < 4 {
@@ -127,7 +149,11 @@ impl Type1 {
             .and_then(|(t, _)| std::str::from_utf8(t).ok()?.parse::<i64>().ok())
             .map(|v| v.max(-1))
             .unwrap_or(4);
-        let len_iv = if len_iv < 0 { usize::MAX } else { len_iv as usize };
+        let len_iv = if len_iv < 0 {
+            usize::MAX
+        } else {
+            len_iv as usize
+        };
         // Subrs
         let mut subrs = Vec::new();
         if let Some(sp) = find(&private, b"/Subrs", 0) {
@@ -137,7 +163,9 @@ impl Type1 {
                 i = e2;
             }
             loop {
-                let Some((t, e2)) = token(&private, i) else { break };
+                let Some((t, e2)) = token(&private, i) else {
+                    break;
+                };
                 if t != b"dup" {
                     // skip "array" etc until first dup or end
                     if t == b"array" {
@@ -146,9 +174,15 @@ impl Type1 {
                     }
                     break;
                 }
-                let Some((idx, e3)) = token(&private, e2) else { break };
-                let Some((n, e4)) = token(&private, e3) else { break };
-                let Some((_rd, e5)) = token(&private, e4) else { break };
+                let Some((idx, e3)) = token(&private, e2) else {
+                    break;
+                };
+                let Some((n, e4)) = token(&private, e3) else {
+                    break;
+                };
+                let Some((_rd, e5)) = token(&private, e4) else {
+                    break;
+                };
                 let (Ok(idx), Ok(n)) = (
                     std::str::from_utf8(idx).unwrap_or("x").parse::<usize>(),
                     std::str::from_utf8(n).unwrap_or("x").parse::<usize>(),
@@ -160,19 +194,25 @@ impl Type1 {
                     break;
                 }
                 let cs = decrypt(&private[bs..bs + n], CS_R);
-                let body = if len_iv == usize::MAX { private[bs..bs + n].to_vec() } else { cs.get(len_iv..).unwrap_or(&[]).to_vec() };
+                let body = if len_iv == usize::MAX {
+                    private[bs..bs + n].to_vec()
+                } else {
+                    cs.get(len_iv..).unwrap_or(&[]).to_vec()
+                };
                 if subrs.len() <= idx {
                     subrs.resize(idx + 1, Vec::new());
                 }
                 subrs[idx] = body;
                 // NP / |
-                let Some((_, e6)) = token(&private, bs + n) else { break };
+                let Some((_, e6)) = token(&private, bs + n) else {
+                    break;
+                };
                 i = e6;
                 // "noaccess put" form
-                if let Some((t2, e7)) = token(&private, i) {
-                    if t2 == b"put" {
-                        i = e7;
-                    }
+                if let Some((t2, e7)) = token(&private, i)
+                    && t2 == b"put"
+                {
+                    i = e7;
                 }
             }
         }
@@ -211,7 +251,11 @@ impl Type1 {
                 break;
             }
             let raw_cs = &private[bs..bs + n];
-            let body = if len_iv == usize::MAX { raw_cs.to_vec() } else { decrypt(raw_cs, CS_R).get(len_iv..).unwrap_or(&[]).to_vec() };
+            let body = if len_iv == usize::MAX {
+                raw_cs.to_vec()
+            } else {
+                decrypt(raw_cs, CS_R).get(len_iv..).unwrap_or(&[]).to_vec()
+            };
             glyphs.push((String::from_utf8_lossy(&name[1..]).into_owned(), body));
             let Some((_nd, e4)) = token(&private, bs + n) else {
                 cs_end = bs + n;
@@ -230,7 +274,17 @@ impl Type1 {
             .filter(|v| *v > 0.0 && *v < 1.0)
             .map(|v| v * 1000.0)
             .unwrap_or(1.0);
-        Some(Type1 { clear, private, len_iv, glyphs, cs_start, cs_end, builtin, subrs, scale })
+        Some(Type1 {
+            clear,
+            private,
+            len_iv,
+            glyphs,
+            cs_start,
+            cs_end,
+            builtin,
+            subrs,
+            scale,
+        })
     }
 
     /// Advance width of a glyph from hsbw/sbw (following callsubr once).
@@ -244,8 +298,16 @@ impl Type1 {
     }
 
     /// Rebuild the font file with new widths and extra blank glyphs.
-    pub fn rebuild(&self, widths: &HashMap<String, f64>, add: &[(String, Option<String>, f64)]) -> (Vec<u8>, usize, usize) {
-        let iv = if self.len_iv == usize::MAX { 0 } else { self.len_iv };
+    pub fn rebuild(
+        &self,
+        widths: &HashMap<String, f64>,
+        add: &[(String, Option<String>, f64)],
+    ) -> (Vec<u8>, usize, usize) {
+        let iv = if self.len_iv == usize::MAX {
+            0
+        } else {
+            self.len_iv
+        };
         let enc_cs = |body: &[u8]| -> Vec<u8> {
             if self.len_iv == usize::MAX {
                 return body.to_vec();
@@ -258,7 +320,9 @@ impl Type1 {
         let count = self.glyphs.len() + add.len();
         for (name, body) in &self.glyphs {
             let body = match widths.get(name) {
-                Some(&w) => set_charstring_width(body, w / self.scale).unwrap_or_else(|| body.clone()),
+                Some(&w) => {
+                    set_charstring_width(body, w / self.scale).unwrap_or_else(|| body.clone())
+                }
                 None => body.clone(),
             };
             let e = enc_cs(&body);
@@ -267,7 +331,10 @@ impl Type1 {
             entries.extend_from_slice(b" ND\n");
         }
         for (name, src, w) in add {
-            let copied = src.as_ref().and_then(|s| self.glyphs.iter().find(|(n, _)| n == s)).and_then(|(_, b)| set_charstring_width(b, w / self.scale));
+            let copied = src
+                .as_ref()
+                .and_then(|s| self.glyphs.iter().find(|(n, _)| n == s))
+                .and_then(|(_, b)| set_charstring_width(b, w / self.scale));
             let body = match copied {
                 Some(b) => b,
                 None => {
@@ -327,9 +394,17 @@ fn contains_def(d: &[u8], name: &[u8]) -> bool {
 
 fn fix_charstrings_count(head: &[u8], count: usize) -> Vec<u8> {
     // "... /CharStrings 123 dict dup begin"
-    let Some(cp) = find(head, b"/CharStrings", 0) else { return head.to_vec() };
-    let Some((tok, e)) = token(head, cp + 12) else { return head.to_vec() };
-    if std::str::from_utf8(tok).ok().and_then(|s| s.parse::<usize>().ok()).is_none() {
+    let Some(cp) = find(head, b"/CharStrings", 0) else {
+        return head.to_vec();
+    };
+    let Some((tok, e)) = token(head, cp + 12) else {
+        return head.to_vec();
+    };
+    if std::str::from_utf8(tok)
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .is_none()
+    {
         return head.to_vec();
     }
     let s = e - tok.len();
@@ -365,17 +440,25 @@ fn parse_builtin_encoding(clear: &[u8]) -> Option<[Option<String>; 256]> {
     }
     let mut out: [Option<String>; 256] = std::array::from_fn(|_| None);
     let mut i = p;
-    let end = find(clear, b"readonly def", p).or_else(|| find(clear, b"currentdict end", p)).unwrap_or(clear.len());
+    let end = find(clear, b"readonly def", p)
+        .or_else(|| find(clear, b"currentdict end", p))
+        .unwrap_or(clear.len());
     while let Some(dp) = find(clear, b"dup ", i) {
         if dp > end {
             break;
         }
-        let Some((code, e1)) = token(clear, dp + 4) else { break };
-        let Some((name, e2)) = token(clear, e1) else { break };
-        if let (Ok(c), true) = (std::str::from_utf8(code).unwrap_or("x").parse::<usize>(), name.starts_with(b"/")) {
-            if c < 256 {
-                out[c] = Some(String::from_utf8_lossy(&name[1..]).into_owned());
-            }
+        let Some((code, e1)) = token(clear, dp + 4) else {
+            break;
+        };
+        let Some((name, e2)) = token(clear, e1) else {
+            break;
+        };
+        if let (Ok(c), true) = (
+            std::str::from_utf8(code).unwrap_or("x").parse::<usize>(),
+            name.starts_with(b"/"),
+        ) && c < 256
+        {
+            out[c] = Some(String::from_utf8_lossy(&name[1..]).into_owned());
         }
         i = e2;
     }
@@ -410,7 +493,15 @@ fn next_op(cs: &[u8], mut i: usize) -> Option<(Vec<f64>, u16, usize, usize)> {
                 32..=246 => (v as i32 - 139, 1),
                 247..=250 => ((v as i32 - 247) * 256 + *cs.get(i + 1)? as i32 + 108, 2),
                 251..=254 => (-(v as i32 - 251) * 256 - *cs.get(i + 1)? as i32 - 108, 2),
-                _ => (i32::from_be_bytes([*cs.get(i + 1)?, *cs.get(i + 2)?, *cs.get(i + 3)?, *cs.get(i + 4)?]), 5),
+                _ => (
+                    i32::from_be_bytes([
+                        *cs.get(i + 1)?,
+                        *cs.get(i + 2)?,
+                        *cs.get(i + 3)?,
+                        *cs.get(i + 4)?,
+                    ]),
+                    5,
+                ),
             };
             args.push(n as f64);
             i += len;
@@ -431,8 +522,8 @@ fn charstring_width(cs: &[u8], subrs: &[Vec<u8>], depth: usize) -> Option<f64> {
         let (args, op, _, e) = next_op(cs, i)?;
         pending.extend(args);
         match op {
-            13 => return pending.get(1).copied(),             // hsbw sbx wx
-            0x0C07 => return pending.get(2).copied(),         // sbw sbx sby wx wy
+            13 => return pending.get(1).copied(),     // hsbw sbx wx
+            0x0C07 => return pending.get(2).copied(), // sbw sbx sby wx wy
             0x0C0C => {
                 // div
                 if pending.len() >= 2 {
@@ -526,7 +617,11 @@ fn plan<K: Clone + PartialEq>(
     lookup: &dyn Fn(u8) -> Option<(K, Option<f64>)>,
     exists: &dyn Fn(&str) -> bool,
 ) -> Plan<K> {
-    let mut p = Plan { set_width: Vec::new(), add: Vec::new(), diffs: Vec::new() };
+    let mut p = Plan {
+        set_width: Vec::new(),
+        add: Vec::new(),
+        diffs: Vec::new(),
+    };
     // group codes by glyph
     let mut groups: Vec<(K, Option<f64>, Vec<u8>)> = Vec::new();
     for &c in all {
@@ -537,7 +632,13 @@ fn plan<K: Clone + PartialEq>(
             },
             None if used.contains(&c) => {
                 let nm = match name_of(c) {
-                    Some(g) if g != ".notdef" && !exists(&g) && !p.add.iter().any(|(a, _, _)| *a == g) => g,
+                    Some(g)
+                        if g != ".notdef"
+                            && !exists(&g)
+                            && !p.add.iter().any(|(a, _, _)| *a == g) =>
+                    {
+                        g
+                    }
                     _ => {
                         let a = format!("g{c}");
                         p.diffs.push((c, a.clone()));
@@ -553,16 +654,26 @@ fn plan<K: Clone + PartialEq>(
     }
     for (k, orig, codes) in groups {
         let Some(orig) = orig else { continue }; // width unreadable: leave
-        let mismatched: Vec<u8> = codes.iter().copied().filter(|&c| (want(c) - orig).abs() > 1.0).collect();
+        let mismatched: Vec<u8> = codes
+            .iter()
+            .copied()
+            .filter(|&c| (want(c) - orig).abs() > 1.0)
+            .collect();
         if mismatched.is_empty() {
             continue;
         }
-        let matching_used = codes.iter().any(|&c| (want(c) - orig).abs() <= 1.0 && used.contains(&c));
+        let matching_used = codes
+            .iter()
+            .any(|&c| (want(c) - orig).abs() <= 1.0 && used.contains(&c));
         // keep the glyph's width if some used code relies on it; else retarget
         let target = if matching_used {
             orig
         } else {
-            let first = mismatched.iter().copied().find(|c| used.contains(c)).unwrap_or(mismatched[0]);
+            let first = mismatched
+                .iter()
+                .copied()
+                .find(|c| used.contains(c))
+                .unwrap_or(mismatched[0]);
             let t = want(first);
             p.set_width.push((k.clone(), t));
             t
@@ -580,7 +691,13 @@ fn plan<K: Clone + PartialEq>(
     p
 }
 
-pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, codes: &BTreeSet<u8>) {
+pub fn fix_embedded_simple(
+    ctx: &mut Ctx,
+    n: ObjNum,
+    d: &Dict,
+    fd: Option<&Dict>,
+    codes: &BTreeSet<u8>,
+) {
     let Some(fd) = fd else { return };
     let name = super::font_name(d);
     let (key, prog_obj) = if let Some(o) = fd.get("FontFile") {
@@ -590,8 +707,12 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
     } else {
         return;
     };
-    let Some(Object::Stream(ps)) = Some(ctx.doc.resolve(&prog_obj).clone()) else { return };
-    let Some(raw) = filters::decode_full(&ps) else { return };
+    let Some(Object::Stream(ps)) = Some(ctx.doc.resolve(&prog_obj).clone()) else {
+        return;
+    };
+    let Some(raw) = filters::decode_full(&ps) else {
+        return;
+    };
     let flags = super::flags_of(Some(fd));
     let symbolic = flags & super::FLAG_SYMBOLIC != 0;
     let std = encoding::std14_name(&name);
@@ -599,8 +720,12 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
     let sub = ps.dict.name("Subtype").map(|s| s.to_vec());
     let mut all: BTreeSet<u8> = codes.clone();
     if let (Some(first), Some(w)) = (
-        d.get("FirstChar").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_i64()),
-        d.get("Widths").map(|o| ctx.doc.resolve(o)).and_then(|o| o.as_array()),
+        d.get("FirstChar")
+            .map(|o| ctx.doc.resolve(o))
+            .and_then(|o| o.as_i64()),
+        d.get("Widths")
+            .map(|o| ctx.doc.resolve(o))
+            .and_then(|o| o.as_array()),
     ) {
         for i in 0..w.len() {
             let c = first + i as i64;
@@ -609,12 +734,26 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
             }
         }
     }
-    let wtab: Vec<f64> = (0..=255u8).map(|c| if widths_known { super::pdf_width(ctx, d, Some(fd), c).unwrap_or(0.0) } else { 0.0 }).collect();
+    let wtab: Vec<f64> = (0..=255u8)
+        .map(|c| {
+            if widths_known {
+                super::pdf_width(ctx, d, Some(fd), c).unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
     let want = |c: u8| wtab[c as usize];
     if key == "FontFile" {
-        let len1 = ps.dict.get("Length1").and_then(|o| o.as_i64()).map(|v| v as usize);
+        let len1 = ps
+            .dict
+            .get("Length1")
+            .and_then(|o| o.as_i64())
+            .map(|v| v as usize);
         let Some(t1) = Type1::parse(&raw, len1) else {
-            ctx.warn(format!("font {name}: embedded Type 1 program could not be parsed"));
+            ctx.warn(format!(
+                "font {name}: embedded Type 1 program could not be parsed"
+            ));
             return;
         };
         let enc = simple_encoding(&ctx.doc, d, t1.builtin.as_ref(), symbolic, std);
@@ -624,7 +763,11 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
                 codes,
                 &want,
                 &|c| enc.get(c).map(|s| s.to_string()),
-                &|c| enc.get(c).filter(|g| *g != ".notdef" && t1.has(g)).map(|g| (g.to_string(), t1.width(g))),
+                &|c| {
+                    enc.get(c)
+                        .filter(|g| *g != ".notdef" && t1.has(g))
+                        .map(|g| (g.to_string(), t1.width(g)))
+                },
                 &|g| t1.has(g),
             )
         } else {
@@ -650,7 +793,12 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
             add_differences(ctx, n, d, &pl.diffs);
         }
         if ctx.opts.part == 1 {
-            let mut names: Vec<String> = t1.glyph_names().into_iter().filter(|g| *g != ".notdef").map(|s| s.to_string()).collect();
+            let mut names: Vec<String> = t1
+                .glyph_names()
+                .into_iter()
+                .filter(|g| *g != ".notdef")
+                .map(|s| s.to_string())
+                .collect();
             names.extend(pl.add.iter().map(|(a, _, _)| a.clone()));
             let cs: String = names.iter().map(|g| format!("/{g}")).collect();
             super::set_key(ctx, fdn, "CharSet", Object::String(cs.into_bytes()));
@@ -660,7 +808,9 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
         return;
     }
     let cff_data = if sub.as_deref() == Some(b"OpenType") {
-        match super::truetype::TtFont::parse(&raw).and_then(|t| t.table(b"CFF ").map(|c| c.to_vec())) {
+        match super::truetype::TtFont::parse(&raw)
+            .and_then(|t| t.table(b"CFF ").map(|c| c.to_vec()))
+        {
             Some(c) => c,
             None => return,
         }
@@ -668,7 +818,9 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
         raw.clone()
     };
     let Some(cf) = cff::Cff::parse(&cff_data) else {
-        ctx.warn(format!("font {name}: embedded CFF program could not be parsed"));
+        ctx.warn(format!(
+            "font {name}: embedded CFF program could not be parsed"
+        ));
         return;
     };
     if cf.is_cid() {
@@ -682,7 +834,13 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
             codes,
             &want,
             &|c| enc.get(c).map(|s| s.to_string()),
-            &|c| enc.get(c).filter(|g| *g != ".notdef").and_then(|g| cf.gid_by_name(g)).filter(|&g| g != 0).map(|g| (g, cf.width(g))),
+            &|c| {
+                enc.get(c)
+                    .filter(|g| *g != ".notdef")
+                    .and_then(|g| cf.gid_by_name(g))
+                    .filter(|&g| g != 0)
+                    .map(|g| (g, cf.width(g)))
+            },
             &|g| cf.gid_by_name(g).is_some(),
         )
     } else {
@@ -694,10 +852,10 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
         // make the built-in encoding explicit: not every reader applies CFF
         // encoding supplements
         for &c in &all {
-            if let Some(g) = enc.get(c) {
-                if !pl.diffs.iter().any(|(dc, _)| *dc == c) {
-                    pl.diffs.push((c, g.to_string()));
-                }
+            if let Some(g) = enc.get(c)
+                && !pl.diffs.iter().any(|(dc, _)| *dc == c)
+            {
+                pl.diffs.push((c, g.to_string()));
             }
         }
         pl.diffs.sort();
@@ -706,14 +864,30 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
             add_differences(ctx, n, d, &pl.diffs);
         }
     }
-    if !pl.set_width.is_empty() || !pl.add.is_empty() || (cf.needs_int_widths() && !codes.is_empty()) {
+    if !pl.set_width.is_empty()
+        || !pl.add.is_empty()
+        || (cf.needs_int_widths() && !codes.is_empty())
+    {
         let widths: BTreeMap<u16, f64> = pl.set_width.iter().cloned().collect();
-        let adds: Vec<(cff::NewGlyph, Option<u16>, f64)> = pl.add.iter().map(|(nm, k, w)| (cff::NewGlyph::Name(nm.clone()), *k, *w)).collect();
-        let rebuilt = cf.rebuild(&widths, &adds).and_then(|c| if sub.as_deref() == Some(b"OpenType") { cff::rewrap_otf(&raw, &c).map(|o| (o, true)) } else { Some((c, false)) });
+        let adds: Vec<(cff::NewGlyph, Option<u16>, f64)> = pl
+            .add
+            .iter()
+            .map(|(nm, k, w)| (cff::NewGlyph::Name(nm.clone()), *k, *w))
+            .collect();
+        let rebuilt = cf.rebuild(&widths, &adds).and_then(|c| {
+            if sub.as_deref() == Some(b"OpenType") {
+                cff::rewrap_otf(&raw, &c).map(|o| (o, true))
+            } else {
+                Some((c, false))
+            }
+        });
         if let Some((newcff, is_otf)) = rebuilt {
             let mut s = Stream::default();
             filters::set_stream_data(&mut s, &newcff, &[]);
-            s.dict.set("Subtype", Object::name(if is_otf { "OpenType" } else { "Type1C" }));
+            s.dict.set(
+                "Subtype",
+                Object::name(if is_otf { "OpenType" } else { "Type1C" }),
+            );
             let sn = ctx.doc.add(Object::Stream(s));
             super::set_key(ctx, fdn, "FontFile3", Object::Ref(sn));
             if !pl.set_width.is_empty() || pl.add.iter().any(|a| a.1.is_some()) {
@@ -744,7 +918,11 @@ fn add_differences(ctx: &mut Ctx, n: ObjNum, d: &Dict, diffs: &[(u8, String)]) {
         _ => Dict::new(),
     };
     ed.set("Type", Object::name("Encoding"));
-    let mut arr = ed.get("Differences").map(|o| ctx.doc.resolve(o).clone()).and_then(|o| o.as_array().cloned()).unwrap_or_default();
+    let mut arr = ed
+        .get("Differences")
+        .map(|o| ctx.doc.resolve(o).clone())
+        .and_then(|o| o.as_array().cloned())
+        .unwrap_or_default();
     for (c, nm) in diffs {
         arr.push(Object::Int(*c as i64));
         arr.push(Object::Name(nm.as_bytes().to_vec()));

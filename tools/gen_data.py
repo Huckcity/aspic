@@ -69,5 +69,10 @@ for std, (w, asc, desc, cap, xh, bbox) in metrics.items():
     ws = ", ".join(f'("{k}", {w[k]})' for k in sorted(w))
     out.append(f'  Std14 {{ name: "{std}", widths: &[{ws}], ascent: {asc}, descent: {desc}, cap_height: {cap}, x_height: {xh}, bbox: [{bbox[0]}, {bbox[1]}, {bbox[2]}, {bbox[3]}] }},')
 out.append("];")
+cffjs = open(os.path.join(D, "cff_parser.js")).read()
+cm = re.search(r"const CFFStandardStrings = \[(.*?)\];", cffjs, re.S)
+cffs = re.findall(r'"([^"]*)"', cm.group(1))
+assert len(cffs) == 391
+out.append(f"pub static CFF_STRINGS: [&str; 391] = [" + ", ".join(f'"{x}"' for x in cffs) + "];")
 open(os.path.join(HERE, "..", "src", "fonts", "data.rs"), "w").write("\n".join(out) + "\n")
 print("ok", len(names), {k: len(v[0]) for k, v in metrics.items()})

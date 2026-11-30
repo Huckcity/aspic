@@ -455,18 +455,10 @@ pub fn fix_extgstate(ctx: &mut Ctx, g: &mut Dict) {
     if g.remove("HTP").is_some() {
         ctx.fix("removed HTP");
     }
-    if let Some(ht) = g.get("HT").cloned() {
-        let ok = match ctx.doc.resolve(&ht) {
-            Object::Name(n) => n == b"Default",
-            o => o.as_dict().is_some_and(|d| {
-                let t = d.get("HalftoneType").and_then(|o| o.as_i64()).unwrap_or(1);
-                (t == 1 || t == 5) && !d.has("HalftoneName") && !d.has("TransferFunction")
-            }),
-        };
-        if !ok || ctx.opts.part == 1 {
-            g.remove("HT");
-            ctx.fix("removed halftone");
-        }
+    // Halftones only matter to print devices and carry several PDF/A
+    // restrictions (types, names, transfer functions): drop them.
+    if g.remove("HT").is_some() {
+        ctx.fix("removed halftone");
     }
     if let Some(bm) = g.get("BM").cloned() {
         let ok = match &bm {
@@ -603,8 +595,7 @@ fn fix_objects(ctx: &mut Ctx) {
             }
             // Object metadata (pages, images, forms): allowed, but must be
             // valid PDF/A XMP; we drop it.
-            if !d.is_type("Catalog") && d.has("Metadata") && d.get("Metadata").and_then(|o| o.as_ref()).is_some() {
-                d.remove("Metadata");
+            if !d.is_type("Catalog") && strip_metadata(d) {
                 ctx.fix("removed object-level metadata");
             }
             if d.is_type("Catalog") {
@@ -671,6 +662,24 @@ fn fix_objects(ctx: &mut Ctx) {
                 }
             }
         }
+    }
+}
+
+/// Remove Metadata entries from a dict and any direct dicts inside it.
+fn strip_metadata(d: &mut Dict) -> bool {
+    let mut any = d.remove("Metadata").is_some();
+    for (_, v) in d.0.iter_mut() {
+        any |= strip_metadata_obj(v);
+    }
+    any
+}
+
+fn strip_metadata_obj(o: &mut Object) -> bool {
+    match o {
+        Object::Dict(d) => strip_metadata(d),
+        Object::Stream(s) => strip_metadata(&mut s.dict),
+        Object::Array(a) => a.iter_mut().fold(false, |acc, x| strip_metadata_obj(x) || acc),
+        _ => false,
     }
 }
 
@@ -1410,6 +1419,8 @@ fn icc_stream(data: Vec<u8>, n: i64) -> Object {
 }
 
 fn fix_colour(ctx: &mut Ctx) {
+    fix_icc_profiles(ctx);
+    unify_separations(ctx);
     // Scan objects for explicit device colour spaces (images, shadings, groups, cs arrays)
     for o in ctx.doc.objects.values() {
         let d = match o.as_dict() {
@@ -1433,10 +1444,16 @@ fn fix_colour(ctx: &mut Ctx) {
                             _ => {}
                         },
                         Object::Array(a) => stack.extend(a.iter().skip(1).cloned()),
-                        Object::Dict(cs) if key == "ColorSpace" => {
-                            // resource dict of colour spaces
-                            for (_, y) in cs.iter() {
-                                stack.push(y.clone());
+                        Object::Dict(cs) => {
+                            // resource dict of colour spaces, or DeviceN attributes
+                            for (k, y) in cs.iter() {
+                                if k == b"Process" {
+                                    if let Some(pc) = ctx.doc.resolve_dict(y).and_then(|p| p.get("ColorSpace")) {
+                                        stack.push(pc.clone());
+                                    }
+                                } else {
+                                    stack.push(y.clone());
+                                }
                             }
                         }
                         _ => {}
@@ -1599,6 +1616,15 @@ fn fix_colour(ctx: &mut Ctx) {
                 }
             }
         }
+        if let Some(d) = o.as_dict_mut() {
+            if d.has("Process") || (d.has("Colorants") && !d.has("Type")) {
+                let mut tmp = Object::Dict(d.clone());
+                if replace_device(&mut tmp, &defaults) > 0 {
+                    *d = tmp.as_dict().unwrap().clone();
+                    replaced += 1;
+                }
+            }
+        }
         // colour space resource dicts
         if let Some(d) = o.as_dict_mut() {
             let keys: Vec<Vec<u8>> = d.keys().cloned().collect();
@@ -1644,7 +1670,129 @@ fn replace_device(o: &mut Object, defaults: &[(&str, &str, ObjNum)]) -> usize {
                 _ => 0,
             }
         }
+        Object::Dict(d) => {
+            // DeviceN attributes: Process colour space and Colorants
+            let mut n = 0;
+            if let Some(Object::Dict(p)) = d.get_mut("Process") {
+                if let Some(cs) = p.get_mut("ColorSpace") {
+                    n += replace_device(cs, defaults);
+                }
+            }
+            if let Some(Object::Dict(c)) = d.get_mut("Colorants") {
+                for (_, v) in c.0.iter_mut() {
+                    n += replace_device(v, defaults);
+                }
+            }
+            n
+        }
         _ => 0,
+    }
+}
+
+/// Visit every array inside an object (depth-first).
+fn visit_arrays(o: &mut Object, f: &mut dyn FnMut(&mut Vec<Object>)) {
+    match o {
+        Object::Array(a) => {
+            f(a);
+            for x in a.iter_mut() {
+                visit_arrays(x, f);
+            }
+        }
+        Object::Dict(d) => d.0.iter_mut().for_each(|(_, v)| visit_arrays(v, f)),
+        Object::Stream(s) => s.dict.0.iter_mut().for_each(|(_, v)| visit_arrays(v, f)),
+        _ => {}
+    }
+}
+
+/// Replace invalid embedded ICC profiles with generated ones of the same
+/// number of components.
+fn fix_icc_profiles(ctx: &mut Ctx) {
+    let mut refs: Vec<ObjNum> = Vec::new();
+    let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
+    for n in &nums {
+        let mut o = ctx.doc.objects.remove(n).unwrap();
+        visit_arrays(&mut o, &mut |a| {
+            if a.first().and_then(|x| x.as_name()) == Some(b"ICCBased") {
+                if let Some(Object::Ref(r)) = a.get(1) {
+                    refs.push(*r);
+                }
+            }
+        });
+        ctx.doc.objects.insert(*n, o);
+    }
+    refs.sort_unstable();
+    refs.dedup();
+    for r in refs {
+        let Some(Object::Stream(s)) = ctx.doc.get(r) else { continue };
+        let n = s.dict.get("N").and_then(|o| o.as_i64()).unwrap_or(0);
+        let data = filters::decode_full(s);
+        let info = data.as_deref().and_then(icc::info);
+        let ok = info.as_ref().is_some_and(|i| {
+            let ver_ok = if ctx.opts.part == 1 { i.major <= 2 } else { (2..=4).contains(&i.major) };
+            ver_ok
+                && matches!(&i.class, b"scnr" | b"mntr" | b"prtr" | b"spac")
+                && i.components > 0
+                && (n == 0 || i.components as i64 == n)
+        });
+        if ok {
+            if n == 0 {
+                if let Some(Object::Stream(s)) = ctx.doc.get_mut(r) {
+                    s.dict.set("N", info.unwrap().components as i64);
+                }
+            }
+            continue;
+        }
+        let comps = if n > 0 { n } else { info.map(|i| i.components as i64).unwrap_or(3) };
+        let prof = match comps {
+            1 => icc::gray(),
+            4 => icc::cmyk(),
+            _ => icc::srgb(),
+        };
+        let mut ns = Stream::default();
+        ns.dict.set("N", if matches!(comps, 1 | 4) { comps } else { 3 });
+        filters::set_stream_data(&mut ns, &prof, &[]);
+        ctx.doc.objects.insert(r, Object::Stream(ns));
+        ctx.fix("replaced invalid ICC profile");
+    }
+}
+
+/// All Separation colour spaces with the same colorant name must share the
+/// alternate space and tint transform.
+fn unify_separations(ctx: &mut Ctx) {
+    let mut canon: std::collections::HashMap<Vec<u8>, (Object, Object)> = std::collections::HashMap::new();
+    let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
+    let mut changed = 0;
+    // first pass: pick canonical alternate/tint per name, making them indirect
+    let mut pending: Vec<(ObjNum, Object)> = Vec::new();
+    for n in &nums {
+        let mut o = ctx.doc.objects.remove(n).unwrap();
+        let mut next_id = 0u32;
+        visit_arrays(&mut o, &mut |a| {
+            if a.len() >= 4 && a[0].as_name() == Some(b"Separation") {
+                if let Some(name) = a[1].as_name().map(|x| x.to_vec()) {
+                    match canon.get(&name) {
+                        None => {
+                            canon.insert(name, (a[2].clone(), a[3].clone()));
+                        }
+                        Some((alt, tint)) => {
+                            if a[2] != *alt || a[3] != *tint {
+                                a[2] = alt.clone();
+                                a[3] = tint.clone();
+                                changed += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = &mut next_id;
+        });
+        pending.push((*n, o));
+    }
+    for (n, o) in pending {
+        ctx.doc.objects.insert(n, o);
+    }
+    if changed > 0 {
+        ctx.fix("unified Separation colour spaces with the same name");
     }
 }
 

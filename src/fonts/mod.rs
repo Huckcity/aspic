@@ -55,6 +55,9 @@ pub fn fix_fonts(ctx: &mut Ctx) {
             _ => fix_simple(ctx, n, d, &used),
         }
     }
+    if ctx.opts.part == 1 {
+        finalize_part1(ctx);
+    }
 }
 
 /// Fonts that share a descriptor or a descendant font get their own copies,
@@ -856,4 +859,84 @@ fn embed_cid_substitute(
 /// Used by Type1/CFF code paths: does any used code fall outside the glyph set?
 pub fn used_set(used: &BTreeSet<Vec<u8>>) -> HashSet<u8> {
     used.iter().flat_map(|s| s.iter().copied()).collect()
+}
+
+/// PDF/A-1 needs CharSet (Type 1 subsets) and CIDSet (CID subsets) that
+/// describe the final font programs exactly.
+fn finalize_part1(ctx: &mut Ctx) {
+    let fonts: Vec<ObjNum> = ctx
+        .doc
+        .objects
+        .iter()
+        .filter(|(_, o)| o.as_dict().is_some_and(|d| d.is_type("Font") && d.has("FontDescriptor")))
+        .map(|(k, _)| *k)
+        .collect();
+    for n in fonts {
+        let Some(d) = ctx.doc.get(n).and_then(|o| o.as_dict()).cloned() else { continue };
+        let Some(Object::Ref(fdn)) = d.get("FontDescriptor").cloned() else { continue };
+        let Some(fd) = ctx.doc.get(fdn).and_then(|o| o.as_dict()).cloned() else { continue };
+        let sub = d.name("Subtype").unwrap_or(b"").to_vec();
+        match sub.as_slice() {
+            b"Type1" | b"MMType1" => {
+                let names: Option<Vec<String>> = if let Some(p) = stream_bytes(ctx, fd.get("FontFile")) {
+                    let l1 = fd.get("FontFile").and_then(|o| ctx.doc.resolve(o).as_stream()).and_then(|s| s.dict.get("Length1")).and_then(|o| o.as_i64()).map(|v| v as usize);
+                    type1::Type1::parse(&p, l1).map(|t| t.glyph_names().into_iter().map(|s| s.to_string()).collect())
+                } else if let Some(p) = stream_bytes(ctx, fd.get("FontFile3")) {
+                    cff::Cff::parse(&p).filter(|c| !c.is_cid()).map(|c| (0..c.charset.len()).map(|g| c.sid_name(c.charset[g])).collect())
+                } else {
+                    None
+                };
+                if let Some(names) = names {
+                    let cs: String = names.iter().filter(|g| *g != ".notdef").map(|g| format!("/{g}")).collect();
+                    set_key(ctx, fdn, "CharSet", Object::String(cs.into_bytes()));
+                }
+            }
+            b"CIDFontType2" | b"CIDFontType0" => {
+                let mut present: Vec<u32> = Vec::new();
+                if sub == b"CIDFontType2" {
+                    if let Some(tt) = stream_bytes(ctx, fd.get("FontFile2")).as_deref().and_then(TtFont::parse).map(|t| t.num_glyphs) {
+                        match d.get("CIDToGIDMap").map(|o| ctx.doc.resolve(o).clone()) {
+                            Some(Object::Stream(s)) => {
+                                if let Some(m) = filters::decode_full(&s) {
+                                    for (cid, ch) in m.chunks(2).enumerate() {
+                                        if ch.len() == 2 && (u16::from_be_bytes([ch[0], ch[1]]) < tt) && (cid == 0 || u16::from_be_bytes([ch[0], ch[1]]) != 0) {
+                                            present.push(cid as u32);
+                                        }
+                                    }
+                                }
+                            }
+                            _ => present.extend(0..tt as u32),
+                        }
+                    }
+                } else if let Some(p) = stream_bytes(ctx, fd.get("FontFile3")) {
+                    let data = if fd.get("FontFile3").and_then(|o| ctx.doc.resolve(o).as_stream()).and_then(|s| s.dict.name("Subtype")) == Some(b"OpenType") {
+                        TtFont::parse(&p).and_then(|t| t.table(b"CFF ").map(|c| c.to_vec())).unwrap_or_default()
+                    } else {
+                        p
+                    };
+                    if let Some(c) = cff::Cff::parse(&data) {
+                        if c.is_cid() {
+                            present.push(0);
+                            present.extend(c.charset.iter().skip(1).map(|&x| x as u32));
+                        } else {
+                            present.extend(0..c.charstrings.len() as u32);
+                        }
+                    }
+                }
+                if present.is_empty() {
+                    continue;
+                }
+                let max = *present.iter().max().unwrap() as usize;
+                let mut bits = vec![0u8; max / 8 + 1];
+                for c in present {
+                    bits[c as usize / 8] |= 0x80 >> (c % 8);
+                }
+                let mut s = Stream::default();
+                filters::set_stream_data(&mut s, &bits, &[]);
+                let sn = ctx.doc.add(Object::Stream(s));
+                set_key(ctx, fdn, "CIDSet", Object::Ref(sn));
+            }
+            _ => {}
+        }
+    }
 }

@@ -151,6 +151,8 @@ impl Ctx {
 }
 
 pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), ConvertError> {
+    crate::fonts::truetype::SINGLE_CMAP.with(|c| c.set(opts.part == 1));
+    crate::writer::REAL_LIMIT.with(|c| c.set(if opts.part == 1 { 32767.0 } else { 3.4e38 }));
     let doc = Document::load_with_password(input, &opts.password).map_err(ConvertError::Load)?;
     let mut ctx = Ctx {
         report: Report { was_encrypted: doc.was_encrypted, repaired: doc.repaired, ..Default::default() },

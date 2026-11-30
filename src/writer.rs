@@ -6,12 +6,18 @@ use crate::object::{Dict, ObjNum, Object};
 use md5::{Digest, Md5};
 use std::collections::{HashMap, VecDeque};
 
+thread_local! {
+    /// PDF/A-1 limits reals to +-32767.
+    pub static REAL_LIMIT: std::cell::Cell<f64> = const { std::cell::Cell::new(3.4e38) };
+}
+
 pub fn write_real(out: &mut Vec<u8>, r: f64) {
     if !r.is_finite() || r.abs() < 1e-12 {
         out.push(b'0');
         return;
     }
-    let r = r.clamp(-3.4e38, 3.4e38);
+    let lim = REAL_LIMIT.with(|c| c.get());
+    let r = r.clamp(-lim, lim);
     if r == r.trunc() && r.abs() < 1e15 {
         out.extend_from_slice(format!("{}", r as i64).as_bytes());
         return;

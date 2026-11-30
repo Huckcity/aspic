@@ -371,6 +371,11 @@ pub struct Rebuilt {
     pub map: Vec<(u32, u16)>,
 }
 
+thread_local! {
+    /// PDF/A-1 allows exactly one cmap subtable in symbolic TrueType fonts.
+    pub static SINGLE_CMAP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Build the output font. With `subset`, only glyphs reachable from `wants`
 /// are kept (renumbered); otherwise all original glyphs keep their ids.
 /// `cmap_mode`: Some(true) = symbolic (3,0)+(1,0) cmap on key; Some(false) =
@@ -605,6 +610,15 @@ fn symbolic_cmap_table(map: &[(u32, u16)]) -> Vec<u8> {
         f6.extend_from_slice(&m.get(&c).copied().unwrap_or(0).to_be_bytes());
     }
     let mut t = Vec::new();
+    if SINGLE_CMAP.with(|c| c.get()) {
+        t.extend_from_slice(&0u16.to_be_bytes());
+        t.extend_from_slice(&1u16.to_be_bytes());
+        t.extend_from_slice(&3u16.to_be_bytes());
+        t.extend_from_slice(&0u16.to_be_bytes());
+        t.extend_from_slice(&12u32.to_be_bytes());
+        t.extend_from_slice(&f4);
+        return t;
+    }
     t.extend_from_slice(&0u16.to_be_bytes());
     t.extend_from_slice(&2u16.to_be_bytes());
     let off1 = 4 + 16;

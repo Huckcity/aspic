@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /claim
+Disallow: /lost
+Disallow: /buy/
+Sitemap: https://aspic.dev/sitemap.xml

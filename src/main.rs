@@ -29,7 +29,7 @@ OPTIONS:
 EXIT CODES:
     0 all files converted, 1 some files failed, 2 usage error
 
-Aspic is AGPL-3.0. A commercial licence for closed-source use: https://aspic.dev/commercial";
+Aspic is AGPL-3.0. A commercial licence for closed-source use: https://aspic.algd.store/commercial";
 
 fn usage(msg: &str) -> ExitCode {
     eprintln!("error: {msg}\n\nrun `aspic --help` for usage");

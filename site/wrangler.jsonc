@@ -4,15 +4,22 @@
   "compatibility_date": "2026-11-01",
   "account_id": "e94a36090777d8eea8968737e7c9ffe8",
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/buy/*", "/claim", "/lost", "/api/*"], "html_handling": "drop-trailing-slash" },
-  "workers_dev": true,
+  "workers_dev": false,
+  "routes": [{ "pattern": "aspic.algd.store", "custom_domain": true }],
   "observability": { "enabled": true },
+  // Key emails go from licence@aspic.algd.store (Cloudflare Email Sending, subdomain onboarded 30 Nov 2026).
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["licence@aspic.algd.store"] }],
   "kv_namespaces": [{ "binding": "LICENCES", "id": "ffdd1bef29124477a6fb8f82702834e0" }],
-  // Sandbox until Adam approves live Stripe objects and the aspic.dev domain.
+  // Live on the ALGD Stripe account (approved 30 Nov 2026). The restricted org key comes from the
+  // account Secrets Store; LICENCE_SIGNING_KEY and STRIPE_WEBHOOK_SECRET are Worker secrets.
   "vars": {
-    "LIVEMODE": "false",
-    "STRIPE_ACCOUNT": "",
-    "PAYMENT_LINKS": "{\"plink_1UhYaLRCupACf0ZEwIItJ65W\":\"pro\",\"plink_1UhYaLRCupACf0ZEoY3671ez\":\"commercial\"}",
-    "PAYMENT_LINK_URLS": "{\"pro\":\"https://buy.stripe.com/test_dRm9AV2TL1EM68WbuM9Zm14\",\"commercial\":\"https://buy.stripe.com/test_9B6fZjbqhgzG2WK2Yg9Zm15\"}",
+    "LIVEMODE": "true",
+    "STRIPE_ACCOUNT": "acct_1UKO7rISCz7PyaP9",
+    "PAYMENT_LINKS": "{\"plink_1UhZG7ISCz7PyaP9qkexqV2e\":\"pro\",\"plink_1UhZG8ISCz7PyaP9CRto8JWu\":\"commercial\"}",
+    "PAYMENT_LINK_URLS": "{\"pro\":\"https://buy.stripe.com/dRm5kE2dm9VD3JDfqt9fW0z\",\"commercial\":\"https://buy.stripe.com/8x26oI19iffXcg91zD9fW0A\"}",
     "LICENCE_PUBLIC_KEY": "6mjv4pjIb-eXyhYxtJZRZ8VAMtHwWguNdgl-Avje0FU"
-  }
+  },
+  "secrets_store_secrets": [
+    { "binding": "STRIPE_KEY_STORE", "store_id": "326ef1c3d83948b19fab8818143b0e38", "secret_name": "ALGD_STRIPE_RESTRICTED" }
+  ]
 }

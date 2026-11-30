@@ -26,4 +26,4 @@ Converts PDFs to PDF/A-1b, 2b, 2u and 3b (with attachments and Factur-X/ZUGFeRD/
 - FreeText and form-field appearance generation with text (currently border only).
 
 ## Launch
-See docs/LAUNCH.md: public repo, aspic.dev, live Stripe, deploy.
+See docs/LAUNCH.md: public repo, aspic.algd.store, live Stripe, deploy.

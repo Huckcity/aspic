@@ -10,8 +10,8 @@
 import { importPrivateKey, payloadFor, signLicence, emailHash } from './licence.js';
 import { secret, getSession, unpaidReason, buyerEmail, verifyStripeSignature, kindOf } from './stripe.js';
 
-const FROM = { email: 'licence@aspic.dev', name: 'Aspic' };
-const REPLY_TO = 'hello@aspic.dev';
+const FROM = { email: 'licence@aspic.algd.store', name: 'Aspic' };
+const REPLY_TO = 'adam@algd.store';
 export const KIND_NAME = { pro: 'Aspic Pro', commercial: 'Aspic Commercial licence' };
 
 export async function keyFor(payload, env) {

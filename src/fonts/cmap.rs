@@ -230,18 +230,23 @@ pub fn write_tounicode(entries: &[(u32, usize, String)]) -> Vec<u8> {
     s.push_str("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
     s.push_str("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
     s.push_str("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
-    let (lo, hi) = if nbytes == 1 { ("00", "FF") } else { ("0000", "FFFF") };
-    s.push_str(&format!("1 begincodespacerange\n<{lo}> <{hi}>\nendcodespacerange\n"));
+    let mut lens: Vec<usize> = entries.iter().map(|e| e.1.max(1)).collect();
+    lens.sort_unstable();
+    lens.dedup();
+    if lens.is_empty() {
+        lens.push(nbytes);
+    }
+    s.push_str(&format!("{} begincodespacerange\n", lens.len()));
+    for l in &lens {
+        s.push_str(&format!("<{}> <{}>\n", "00".repeat(*l), "FF".repeat(*l)));
+    }
+    s.push_str("endcodespacerange\n");
     let list: Vec<&(u32, usize, String)> = entries.iter().filter(|e| !e.2.is_empty()).collect();
     for chunk in list.chunks(100) {
         s.push_str(&format!("{} beginbfchar\n", chunk.len()));
-        for (code, _, txt) in chunk {
+        for (code, nb, txt) in chunk {
             let hex: String = txt.encode_utf16().map(|u| format!("{u:04X}")).collect();
-            if nbytes == 1 {
-                s.push_str(&format!("<{code:02X}> <{hex}>\n"));
-            } else {
-                s.push_str(&format!("<{code:04X}> <{hex}>\n"));
-            }
+            s.push_str(&format!("<{:0w$X}> <{hex}>\n", code, w = nb.max(&1) * 2));
         }
         s.push_str("endbfchar\n");
     }

@@ -143,6 +143,8 @@ pub struct Ctx {
     pub content_streams: Vec<(ObjNum, Option<Object>)>,
     /// Character codes to remove per font (they would show .notdef).
     pub drops: HashMap<ObjNum, crate::textfix::DropSet>,
+    /// Unicode derived per font and code while rebuilding fonts.
+    pub unicode_hints: HashMap<ObjNum, HashMap<u32, String>>,
 }
 
 impl Ctx {
@@ -175,6 +177,7 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
         claimed_descriptors: HashSet::new(),
         content_streams: Vec::new(),
         drops: HashMap::new(),
+        unicode_hints: HashMap::new(),
     };
     for w in ctx.doc.warnings.clone() {
         ctx.warn(w);

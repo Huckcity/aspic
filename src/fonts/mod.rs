@@ -5,6 +5,7 @@ pub mod cmap;
 pub mod data;
 pub mod encoding;
 pub mod subst;
+pub mod tounicode;
 pub mod truetype;
 pub mod type1;
 
@@ -57,6 +58,9 @@ pub fn fix_fonts(ctx: &mut Ctx) {
     }
     if ctx.opts.part == 1 {
         finalize_part1(ctx);
+    }
+    if ctx.opts.conformance == 'U' && ctx.opts.part != 1 {
+        tounicode::complete(ctx);
     }
 }
 
@@ -393,6 +397,16 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
             }
         }
     }
+    // reverse Unicode cmap of the source program: glyph -> character
+    let rev: std::collections::HashMap<u16, u32> = {
+        let mut m = std::collections::HashMap::new();
+        if let Some(c) = cms.iter().find(|c| c.platform == 3 && (c.encoding == 1 || c.encoding == 10)) {
+            for (&u, &g) in &c.map {
+                m.entry(g).and_modify(|x: &mut u32| *x = (*x).min(u)).or_insert(u);
+            }
+        }
+        m
+    };
     let mut wants = Vec::new();
     let mut uni: Vec<(u32, usize, String)> = Vec::new();
     let mut missing = 0;
@@ -427,8 +441,10 @@ fn rebuild_truetype(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>, prog:
         } else {
             fd.and_then(|f| f.get("MissingWidth")).and_then(|o| ctx.doc.resolve(o).as_f64()).unwrap_or(0.0)
         };
+        let text = text.or_else(|| gid.and_then(|g| rev.get(&g)).and_then(|&u| char::from_u32(u)).map(|ch| ch.to_string()));
         if let Some(t) = &text {
             uni.push((c as u32, 1, t.clone()));
+            ctx.unicode_hints.entry(n).or_default().insert(c as u32, t.clone());
         }
         wants.push(Want { key: c as u32, gid, width });
     }

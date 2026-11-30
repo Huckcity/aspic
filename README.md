@@ -1,6 +1,6 @@
 # Aspic
 
-**Convert any PDF to valid PDF/A (1b, 2b, 2u, 3b), checked by veraPDF.** One Rust engine: a command line for Linux, macOS and Windows, a library, and a WebAssembly build that runs the converter in the browser at [aspic.algd.store](https://aspic.algd.store).
+**Convert any PDF to valid PDF/A (1b, 2b, 2u, 3b), checked by veraPDF.** One Rust engine: a command line for Linux, macOS and Windows, a library, and a WebAssembly build that runs the converter in the browser at [aspic.dev](https://aspic.dev).
 
 Aspic rewrites a PDF so it meets ISO 19005. It embeds fonts that were never embedded, rebuilds TrueType, Type 1 and CFF programs so every glyph and width agrees with the font dictionary, adds output intents and device-independent colour, writes XMP metadata, removes what the standard forbids (JavaScript, launch actions, transfer functions, encryption) and draws appearances for annotations that had none. Pages keep looking the way they did.
 

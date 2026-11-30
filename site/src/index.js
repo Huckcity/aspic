@@ -9,6 +9,7 @@ const plain = (s, status = 200) => new Response(s, { status, headers: { 'content
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === 'www.aspic.dev') return Response.redirect(`https://aspic.dev${url.pathname}${url.search}`, 301);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const origin = url.origin;
     if (path === '/buy/pro' || path === '/buy/commercial') {

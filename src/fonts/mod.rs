@@ -628,8 +628,15 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
     let mut cids: BTreeSet<u32> = BTreeSet::new();
     let mut cid_text: BTreeMap<u32, String> = BTreeMap::new();
     let tounicode = existing_tounicode(ctx, &d);
+    let (dw0, wmap0) = cid_widths(ctx, &desc);
+    let mut drop = crate::textfix::DropSet { codes: Default::default(), cmap: Some(cmap.clone()) };
     for s in used {
         for (code, nb) in cmap.codes(s) {
+            if cmap.cid(code, nb) == Some(0) {
+                // CID 0 is .notdef by definition: the character must go
+                drop.codes.insert((code, nb), wmap0.get(&0).copied().unwrap_or(dw0));
+                continue;
+            }
             if let Some(cid) = cmap.cid(code, nb) {
                 cids.insert(cid);
                 if let Some(t) = tounicode.as_ref().and_then(|t| t.bf.get(&code)) {
@@ -637,6 +644,9 @@ fn fix_type0(ctx: &mut Ctx, n: ObjNum, d: Dict, used: &BTreeSet<Vec<u8>>) {
                 }
             }
         }
+    }
+    if !drop.codes.is_empty() {
+        ctx.drops.insert(n, drop);
     }
     let fdn = descriptor_num(ctx, desc_num);
     if ctx.opts.part != 1 && remove_key(ctx, fdn, "CIDSet") {

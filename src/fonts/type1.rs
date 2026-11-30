@@ -461,26 +461,43 @@ fn charstring_width(cs: &[u8], subrs: &[Vec<u8>], depth: usize) -> Option<f64> {
 
 /// Replace the advance in the leading hsbw/sbw.
 fn set_charstring_width(cs: &[u8], w: f64) -> Option<Vec<u8>> {
-    let (args, op, s, e) = next_op(cs, 0)?;
-    let mut out = cs[..s].to_vec();
-    match op {
-        13 if args.len() == 2 => {
-            enc_num(&mut out, args[0] as i32);
-            enc_num(&mut out, w.round() as i32);
-            out.push(13);
+    // evaluate the prefix (numbers and div) up to hsbw/sbw
+    let mut i = 0;
+    let mut stack: Vec<f64> = Vec::new();
+    for _ in 0..16 {
+        let (args, op, _, e) = next_op(cs, i)?;
+        stack.extend(args);
+        match op {
+            0x0C0C => {
+                let b = stack.pop()?;
+                let a = stack.pop()?;
+                stack.push(if b != 0.0 { a / b } else { 0.0 });
+            }
+            13 if stack.len() >= 2 => {
+                let mut out = Vec::new();
+                enc_num(&mut out, stack[stack.len() - 2].round() as i32);
+                enc_num(&mut out, w.round() as i32);
+                out.push(13);
+                out.extend_from_slice(&cs[e..]);
+                return Some(out);
+            }
+            0x0C07 if stack.len() >= 4 => {
+                let n = stack.len();
+                let mut out = Vec::new();
+                enc_num(&mut out, stack[n - 4].round() as i32);
+                enc_num(&mut out, stack[n - 3].round() as i32);
+                enc_num(&mut out, w.round() as i32);
+                enc_num(&mut out, stack[n - 1].round() as i32);
+                out.push(12);
+                out.push(7);
+                out.extend_from_slice(&cs[e..]);
+                return Some(out);
+            }
+            _ => return None,
         }
-        0x0C07 if args.len() == 4 => {
-            enc_num(&mut out, args[0] as i32);
-            enc_num(&mut out, args[1] as i32);
-            enc_num(&mut out, w.round() as i32);
-            enc_num(&mut out, args[3] as i32);
-            out.push(12);
-            out.push(7);
-        }
-        _ => return None,
+        i = e;
     }
-    out.extend_from_slice(&cs[e..]);
-    Some(out)
+    None
 }
 
 // ------------------------------------------------------------ the fix pass
@@ -672,7 +689,24 @@ pub fn fix_embedded_simple(ctx: &mut Ctx, n: ObjNum, d: &Dict, fd: Option<&Dict>
         Plan::default()
     };
     let fdn = fd_num(ctx, n);
-    if !pl.set_width.is_empty() || !pl.add.is_empty() {
+    let mut pl = pl;
+    if cf.has_supplements() && !d.has("Encoding") {
+        // make the built-in encoding explicit: not every reader applies CFF
+        // encoding supplements
+        for &c in &all {
+            if let Some(g) = enc.get(c) {
+                if !pl.diffs.iter().any(|(dc, _)| *dc == c) {
+                    pl.diffs.push((c, g.to_string()));
+                }
+            }
+        }
+        pl.diffs.sort();
+        ctx.fix("made CFF built-in encoding explicit");
+        if pl.set_width.is_empty() && pl.add.is_empty() {
+            add_differences(ctx, n, d, &pl.diffs);
+        }
+    }
+    if !pl.set_width.is_empty() || !pl.add.is_empty() || (cf.needs_int_widths() && !codes.is_empty()) {
         let widths: BTreeMap<u16, f64> = pl.set_width.iter().cloned().collect();
         let adds: Vec<(cff::NewGlyph, Option<u16>, f64)> = pl.add.iter().map(|(nm, k, w)| (cff::NewGlyph::Name(nm.clone()), *k, *w)).collect();
         if let Some(newcff) = cf.rebuild(&widths, &adds) {

@@ -10,6 +10,7 @@ pub mod fonts;
 pub mod icc;
 pub mod lexer;
 pub mod object;
+pub mod textfix;
 pub mod writer;
 pub mod xmp;
 

@@ -100,6 +100,10 @@ pub struct Ctx {
     pub resource_dicts: Vec<ObjNum>,
     /// Font descriptors already owned by a font (shared ones get cloned).
     pub claimed_descriptors: HashSet<ObjNum>,
+    /// Every content stream walked, with its resources.
+    pub content_streams: Vec<(ObjNum, Option<Object>)>,
+    /// Character codes to remove per font (they would show .notdef).
+    pub drops: HashMap<ObjNum, crate::textfix::DropSet>,
 }
 
 impl Ctx {
@@ -128,6 +132,8 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
         font_usage: HashMap::new(),
         resource_dicts: Vec::new(),
         claimed_descriptors: HashSet::new(),
+        content_streams: Vec::new(),
+        drops: HashMap::new(),
     };
     for w in ctx.doc.warnings.clone() {
         ctx.warn(w);
@@ -143,6 +149,7 @@ pub fn convert(input: &[u8], opts: &Options) -> Result<(Vec<u8>, Report), Conver
     fix_pages_and_annots(&mut ctx);
     walk_content(&mut ctx);
     crate::fonts::fix_fonts(&mut ctx);
+    crate::textfix::drop_codes(&mut ctx);
     fix_colour(&mut ctx);
     fix_metadata(&mut ctx);
     let version = if ctx.opts.part == 1 { "1.4" } else { "1.7" };
@@ -803,6 +810,34 @@ fn fix_pages_and_annots(ctx: &mut Ctx) {
         }
         ctx.doc.objects.insert(p, Object::Dict(pd));
     }
+    // Digital signatures cannot survive a rewrite: drop the signature values
+    let nums: Vec<ObjNum> = ctx.doc.objects.keys().copied().collect();
+    let mut sigs = 0;
+    for n in nums {
+        let is_sig_field = ctx.doc.get(n).and_then(|o| o.as_dict()).is_some_and(|d| d.name("FT") == Some(b"Sig") && d.has("V"));
+        if is_sig_field {
+            if let Some(d) = ctx.doc.get_mut(n).and_then(|o| o.as_dict_mut()) {
+                d.remove("V");
+                d.remove("Lock");
+                d.remove("SV");
+                sigs += 1;
+            }
+        }
+    }
+    if sigs > 0 {
+        ctx.fix("removed digital signature values (a converted file cannot keep them)");
+        ctx.warn("the file was digitally signed; conversion invalidates signatures, so they were removed".into());
+        if let Some(af) = ctx.doc.catalog().get("AcroForm").cloned() {
+            if let Some(Object::Ref(r)) = Some(af) {
+                if let Some(d) = ctx.doc.get_mut(r).and_then(|o| o.as_dict_mut()) {
+                    d.remove("SigFlags");
+                }
+            } else if let Some(d) = ctx.doc.catalog_mut().get_mut("AcroForm").and_then(|o| o.as_dict_mut()) {
+                d.remove("SigFlags");
+            }
+        }
+        ctx.doc.catalog_mut().remove("Perms");
+    }
     // Form fields: no AA
     if let Some(af) = ctx.doc.catalog().get("AcroForm").cloned() {
         let fields = ctx.doc.resolve_dict(&af).and_then(|d| d.get("Fields")).map(|o| ctx.doc.resolve(o).clone());
@@ -890,9 +925,9 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
             d.set("CA", Object::Real(1.0));
             ctx.fix("set annotation CA 1.0");
         }
-        if sub == b"Widget" && d.remove("A").is_some() {
-            ctx.fix("removed widget action (PDF/A-1)");
-        }
+    }
+    if sub == b"Widget" && d.remove("A").is_some() {
+        ctx.fix("removed widget action");
     }
     // Appearance dictionary: only N
     let rect = rect_of(&ctx.doc, &d);
@@ -905,8 +940,22 @@ fn fix_annot(ctx: &mut Ctx, mut d: Dict) -> Option<Dict> {
                 ctx.fix("removed annotation D/R appearances");
             }
             // N must be a stream (or a dict of streams for buttons)
+            let is_btn = sub == b"Widget" && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()));
+            if is_btn {
+                if let Some(nref) = apd.get("N").cloned() {
+                    if matches!(ctx.doc.resolve(&nref), Object::Stream(_)) {
+                        // a button needs a state dictionary: wrap the stream
+                        let state = d.name("AS").map(|x| x.to_vec()).unwrap_or_else(|| b"On".to_vec());
+                        let mut sd = Dict::new();
+                        sd.set_raw(state.clone(), nref);
+                        apd.set("N", sd);
+                        d.set("AS", Object::Name(state));
+                        ctx.fix("wrapped button appearance in a state dictionary");
+                    }
+                }
+            }
             let n_ok = match apd.get("N").map(|o| ctx.doc.resolve(o)) {
-                Some(Object::Stream(_)) => true,
+                Some(Object::Stream(_)) => !is_btn,
                 Some(Object::Dict(states)) => {
                     sub == b"Widget"
                         && (d.name("FT") == Some(b"Btn") || field_type(&ctx.doc, &d) == Some(b"Btn".to_vec()))
@@ -1166,6 +1215,7 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
     if !visited.insert(n) {
         return;
     }
+    ctx.content_streams.push((n, res.clone()));
     let Some(Object::Stream(s)) = ctx.doc.get(n) else { return };
     let Some(data) = filters::decode_full(s) else {
         ctx.warn("a content stream could not be decoded".into());
@@ -1323,6 +1373,12 @@ fn walk_stream(ctx: &mut Ctx, n: ObjNum, res: Option<Object>, kind: CtxKind, vis
         out.push(op);
     }
     for (f, s) in usage {
+        // a raw CR in a literal string reads as LF per the spec, but some
+        // readers keep CR: carry both codes
+        if s.contains(&b'\n') {
+            let alt: Vec<u8> = s.iter().map(|&b| if b == b'\n' { b'\r' } else { b }).collect();
+            ctx.font_usage.entry(f).or_default().insert(alt);
+        }
         ctx.font_usage.entry(f).or_default().insert(s);
     }
     if used_rgb {
@@ -1617,6 +1673,13 @@ fn fix_colour(ctx: &mut Ctx) {
             }
         }
         if let Some(d) = o.as_dict_mut() {
+            if d.has("Components") && d.has("ColorSpace") && !d.has("Type") {
+                if let Some(cs) = d.get_mut("ColorSpace") {
+                    if replace_device(cs, &defaults) > 0 {
+                        replaced += 1;
+                    }
+                }
+            }
             if d.has("Process") || (d.has("Colorants") && !d.has("Type")) {
                 let mut tmp = Object::Dict(d.clone());
                 if replace_device(&mut tmp, &defaults) > 0 {

@@ -234,6 +234,7 @@ fn get_int(d: &DictEntries, op: u16) -> Option<i64> {
 pub struct PrivInfo {
     pub default_w: f64,
     pub nominal_w: f64,
+    pub entries: DictEntries,
     /// raw block: Private DICT plus local Subrs that follow (relative layout kept)
     pub block: Vec<u8>,
     pub dict_size: usize,
@@ -272,7 +273,7 @@ fn parse_private(d: &[u8], size: usize, off: usize) -> Option<PrivInfo> {
             subrs = items;
         }
     }
-    Some(PrivInfo { default_w, nominal_w, block: d.get(off..off + block_len)?.to_vec(), dict_size: size, subrs })
+    Some(PrivInfo { default_w, nominal_w, entries, block: d.get(off..off + block_len)?.to_vec(), dict_size: size, subrs })
 }
 
 fn bias(n: usize) -> i32 {
@@ -450,6 +451,11 @@ impl Cff {
     }
 
     /// Built-in encoding (code -> glyph name).
+    /// Does the custom encoding use supplements (codes some readers ignore)?
+    pub fn has_supplements(&self) -> bool {
+        self.encoding.as_ref().is_some_and(|e| e.first().is_some_and(|f| f & 0x80 != 0))
+    }
+
     pub fn builtin_encoding(&self) -> Option<[Option<String>; 256]> {
         let mut out: [Option<String>; 256] = std::array::from_fn(|_| None);
         match (&self.encoding, self.encoding_predef) {
@@ -548,15 +554,23 @@ impl Cff {
     /// Glyph-space to 1/1000 em scale (FontMatrix[0] * 1000).
     pub fn scale(&self, gid: u16) -> f64 {
         let fm = |d: &DictEntries| get(d, 0x0C07).and_then(|a| a.first()).map(|o| o.f()).filter(|v| *v != 0.0);
-        let top = fm(&self.top).unwrap_or(0.001);
-        if self.is_cid() {
+        let top = fm(&self.top);
+        let fdm = if self.is_cid() {
             let fd = *self.fdselect.get(gid as usize).unwrap_or(&0) as usize;
-            if let Some(f) = self.fd_dicts.get(fd).and_then(fm) {
-                // FD matrix is concatenated with the top matrix
-                return f * (top / 0.001) * 1000.0;
-            }
-        }
-        top * 1000.0
+            self.fd_dicts.get(fd).and_then(fm)
+        } else {
+            None
+        };
+        // the FD matrix concatenates with the top one; a missing top matrix
+        // only defaults to 1/1000 when there is no FD matrix
+        let eff = match (fdm, top) {
+            (Some(f), Some(t)) => f * t,
+            (Some(f), None) => f,
+            (None, Some(t)) => t,
+            (None, None) => 0.001,
+        };
+        let eff = if eff > 0.1 && fdm.is_some() { eff * 0.001 } else { eff };
+        eff * 1000.0
     }
 
     /// Advance in 1/1000 em.
@@ -564,7 +578,24 @@ impl Cff {
         self.width_info(gid).map(|w| w.0 * self.scale(gid))
     }
 
+    fn with_width_nom(&self, gid: u16, w: f64, int_nominal: bool) -> Option<Vec<u8>> {
+        let (_, pos) = self.width_info(gid)?;
+        let cs = &self.charstrings[gid as usize];
+        let p = self.priv_of(gid);
+        let sc = self.scale(gid);
+        let w = if sc != 0.0 { w / sc } else { w };
+        let nom = if int_nominal { p.nominal_w.round() } else { p.nominal_w };
+        let mut out = Vec::new();
+        enc_cs_num(&mut out, w - nom);
+        match pos {
+            Some(len) => out.extend_from_slice(&cs[len..]),
+            None => out.extend_from_slice(cs),
+        }
+        Some(out)
+    }
+
     /// `w` is in 1/1000 em.
+    #[allow(dead_code)]
     fn with_width(&self, gid: u16, w: f64) -> Option<Vec<u8>> {
         let (_, pos) = self.width_info(gid)?;
         let cs = &self.charstrings[gid as usize];
@@ -581,10 +612,64 @@ impl Cff {
     }
 
     /// Rewrite the font: new widths per gid, appended blank glyphs.
+    /// Fractional nominal/default widths are read differently by different
+    /// readers (some truncate them).
+    pub fn needs_int_widths(&self) -> bool {
+        self.privs.iter().any(|p| p.nominal_w.fract() != 0.0 || p.default_w.fract() != 0.0) || self.has_identity_fd_matrix()
+    }
+
+    fn has_identity_fd_matrix(&self) -> bool {
+        self.fd_dicts.iter().any(|d| is_identity_matrix(d))
+    }
+
     pub fn rebuild(&self, widths: &BTreeMap<u16, f64>, add: &[(NewGlyph, Option<u16>, f64)]) -> Option<Vec<u8>> {
+        let normalize = self.needs_int_widths();
         let mut cs = self.charstrings.clone();
+        let mut privs_blocks: Vec<(Vec<u8>, usize)> = self.privs.iter().map(|p| (p.block.clone(), p.dict_size)).collect();
+        if normalize {
+            // explicit width on every glyph relative to an integer nominal
+            for g in 0..cs.len() {
+                let p = self.priv_of(g as u16);
+                let nom_i = p.nominal_w.round();
+                if let Some((w, pos)) = self.width_info(g as u16) {
+                    let body = &self.charstrings[g];
+                    let mut out = Vec::new();
+                    enc_cs_num(&mut out, w - nom_i);
+                    match pos {
+                        Some(len) => out.extend_from_slice(&body[len..]),
+                        None => out.extend_from_slice(body),
+                    }
+                    cs[g] = out;
+                }
+            }
+            for (i, p) in self.privs.iter().enumerate() {
+                let mut e = p.entries.clone();
+                let setv = |e: &mut DictEntries, op: u16, v: i32| {
+                    if let Some(x) = e.iter_mut().find(|(o, _)| *o == op) {
+                        x.1 = vec![Operand::Int(v)];
+                    } else {
+                        e.push((op, vec![Operand::Int(v)]));
+                    }
+                };
+                setv(&mut e, 20, p.default_w.round() as i32);
+                setv(&mut e, 21, p.nominal_w.round() as i32);
+                let has_subrs = !p.subrs.is_empty();
+                if has_subrs {
+                    setv(&mut e, 19, 0);
+                }
+                let size = write_dict(&e, &[19]).len();
+                if has_subrs {
+                    setv(&mut e, 19, size as i32);
+                }
+                let mut block = write_dict(&e, &[19]);
+                if has_subrs {
+                    block.extend_from_slice(&write_index(&p.subrs));
+                }
+                privs_blocks[i] = (block, size);
+            }
+        }
         for (&g, &w) in widths {
-            if let Some(n) = self.with_width(g, w) {
+            if let Some(n) = self.with_width_nom(g, w, normalize) {
                 cs[g as usize] = n;
             }
         }
@@ -592,7 +677,7 @@ impl Cff {
         let mut strings = self.strings.clone();
         let mut fdselect = self.fdselect.clone();
         for (ng, src, w) in add {
-            let copied = src.and_then(|g| self.with_width(g, *w));
+            let copied = src.and_then(|g| self.with_width_nom(g, *w, normalize));
             let fdsel = src.and_then(|g| self.fdselect.get(g as usize).copied()).unwrap_or(0);
             match copied {
                 Some(c) => cs.push(c),
@@ -600,8 +685,9 @@ impl Cff {
                     let p = &self.privs[0];
                     let sc = self.scale(0);
                     let w = if sc != 0.0 { w / sc } else { *w };
+                    let nom = if normalize { p.nominal_w.round() } else { p.nominal_w };
                     let mut c = Vec::new();
-                    enc_cs_num(&mut c, w - p.nominal_w);
+                    enc_cs_num(&mut c, w - nom);
                     c.push(14);
                     cs.push(c);
                 }
@@ -684,9 +770,9 @@ impl Cff {
         off += cs_index.len();
         let mut tail = Vec::new();
         let mut priv_offsets = Vec::new();
-        for p in &self.privs {
+        for (block, _) in &privs_blocks {
             priv_offsets.push(off + tail.len());
-            tail.extend_from_slice(&p.block);
+            tail.extend_from_slice(block);
         }
         let mut fdsel_off = 0;
         let mut fda_off = 0;
@@ -697,8 +783,11 @@ impl Cff {
             let mut fds = Vec::new();
             for (i, fdd) in self.fd_dicts.iter().enumerate() {
                 let mut f = fdd.clone();
+                if is_identity_matrix(&f) {
+                    f.retain(|(o, _)| *o != 0x0C07);
+                }
                 if let Some(e) = f.iter_mut().find(|(o, _)| *o == 18) {
-                    e.1 = vec![Operand::Int(self.privs[i].dict_size as i32), Operand::Int(priv_offsets[i] as i32)];
+                    e.1 = vec![Operand::Int(privs_blocks[i].1 as i32), Operand::Int(priv_offsets[i] as i32)];
                 }
                 fds.push(write_dict(&f, &[18]));
             }
@@ -710,7 +799,7 @@ impl Cff {
             if self.encoding.is_some() {
                 set(&mut top, 16, vec![Operand::Int(enc_off as i32)]);
             }
-            set(&mut top, 18, vec![Operand::Int(self.privs[0].dict_size as i32), Operand::Int(priv_offsets[0] as i32)]);
+            set(&mut top, 18, vec![Operand::Int(privs_blocks[0].1 as i32), Operand::Int(priv_offsets[0] as i32)]);
         } else {
             set(&mut top, 0x0C24, vec![Operand::Int(fda_off as i32)]);
             set(&mut top, 0x0C25, vec![Operand::Int(fdsel_off as i32)]);
@@ -734,6 +823,13 @@ impl Cff {
         let _ = (&self.data, bias(0), &self.gsubrs);
         Some(out)
     }
+}
+
+fn is_identity_matrix(d: &DictEntries) -> bool {
+    get(d, 0x0C07).is_some_and(|m| {
+        let v: Vec<f64> = m.iter().map(|o| o.f()).collect();
+        v.len() == 6 && v[0] == 1.0 && v[1] == 0.0 && v[2] == 0.0 && v[3] == 1.0 && v[4] == 0.0 && v[5] == 0.0
+    })
 }
 
 pub enum NewGlyph {
@@ -803,7 +899,7 @@ pub fn fix_cid_cff(ctx: &mut Ctx, _desc: ObjNum, fdn: ObjNum, cids: &BTreeSet<u3
             }
         }
     }
-    if widths.is_empty() && add.is_empty() {
+    if widths.is_empty() && add.is_empty() && !cf.needs_int_widths() {
         return;
     }
     let Some(newcff) = cf.rebuild(&widths, &add) else {

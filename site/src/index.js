@@ -12,6 +12,8 @@ export default {
     if (url.hostname === 'www.aspic.dev') return Response.redirect(`https://aspic.dev${url.pathname}${url.search}`, 301);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const origin = url.origin;
+    if (path === '/pricing') return Response.redirect(`${origin}/#pricing`, 301);
+    if (path === '/docs') return Response.redirect(`${origin}/#cli`, 301);
     if (path === '/buy/pro' || path === '/buy/commercial') {
       const links = JSON.parse(env.PAYMENT_LINK_URLS || '{}');
       const to = links[path.slice(5)];

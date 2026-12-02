@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux Batch PDF to PDF/A CLI &amp; Rust Library | Aspic</title>
+<meta name="description" content="Convert folders of PDFs to PDF/A-1b, 2b, 2u or 3b on Linux, macOS &amp; Windows with a single Rust binary—0.07s median, no JVM, no Ghostscript.">
+<link rel="canonical" href="https://aspic.dev/pdf-to-pdfa-cli-rust-linux/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://aspic.dev/pdf-to-pdfa-cli-rust-linux/">
+<meta property="og:title" content="Linux Batch PDF to PDF/A CLI &amp; Rust Library | Aspic">
+<meta property="og:description" content="Single static Rust binary for batch PDF to PDF/A conversion across all CPU cores. 99.5% veraPDF pass rate; AGPL or £490 commercial licence.">
+<meta property="og:image" content="https://aspic.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="jar" aria-hidden="true"></span><b>Aspic</b></a>
+  <nav><a href="/">Converter</a><a href="/vs-ghostscript-pdfa/">vs Ghostscript</a><a href="/factur-x-zugferd-pdfa3/">Factur-X</a><a href="/pdf-to-pdfa-cli-rust-linux/">CLI</a><a href="/#pricing">Pricing</a></nav>
+</header>
+<main class="prose" style="padding:40px 0">
+  <div class="eyebrow">Linux · macOS · Windows · Rust</div>
+  <h1>Batch PDF to PDF/A on Linux — one static Rust binary</h1>
+  <p class="lede">Skip JVM memory overhead and flaky Ghostscript shell-outs. Aspic compiles to a single static binary and Rust crate that converts entire folders across all CPU cores at 0.07 s median per file, using local system fonts first and bundled SIL OFL fonts as fallback.</p>
+<pre class="cli"><span class="c"># Convert an entire directory to searchable PDF/A-2u across all cores</span>
+aspic convert ./incoming -o ./archive --level u
+
+<span class="c"># Single file with detailed JSON/text fix report</span>
+aspic convert filing.pdf -o filing-pdfa.pdf --report
+
+<span class="c"># Embed Factur-X XML in a CI or billing pipeline</span>
+aspic convert invoice.pdf --facturx factur-x.xml -o invoice-a3.pdf</pre>
+  <h2>Open-source AGPL or £490 once for closed-source SaaS</h2>
+  <p>Download prebuilt static binaries from <a href="https://github.com/Huckcity/aspic/releases">GitHub Releases</a> under AGPL-3.0, or buy a one-off <strong>£490 Commercial licence</strong> covering unlimited developers, cores, CI runners and production servers for one closed-source product or hosted service — self-hosted, no DPA, no per-server SDK tax.</p>
+  <p style="margin-top:24px"><a class="btn" href="/buy/commercial" style="text-decoration:none;display:inline-block">Buy Commercial Licence — £490</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Test in browser free</a></p>
+</main>
+<footer>
+  <span>Aspic · made by ALGD LTD, NI744090</span>
+  <span><a href="/">Converter</a> · <a href="/vs-ghostscript-pdfa/">vs Ghostscript</a> · <a href="/factur-x-zugferd-pdfa3/">Factur-X</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "06995c55049c44a690db2415803dc9a5"}'></script>
+</body>
+</html>

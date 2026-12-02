@@ -3,27 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aspic: convert PDF to PDF/A that passes veraPDF</title>
-<meta name="description" content="Convert any PDF to valid PDF/A-1b, 2b, 2u or 3b in your browser. 99.5% pass veraPDF, the PDF Association's reference validator, against 89.7% for Ghostscript. Factur-X and ZUGFeRD e-invoices too.">
+<title>PDF to PDF/A Converter — 99.5% veraPDF Pass, Local | Aspic</title>
+<meta name="description" content="Convert PDF to valid PDF/A-1b/2b/2u/3b &amp; Factur-X/ZUGFeRD locally in-browser or CLI. 99.5% veraPDF pass vs 89.7% Ghostscript. No uploads; Pro £79 once.">
 <link rel="canonical" href="https://aspic.dev/">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Aspic">
+<meta property="og:url" content="https://aspic.dev/">
+<meta property="og:title" content="PDF to PDF/A Converter — 99.5% veraPDF Pass, Local | Aspic">
+<meta property="og:description" content="Convert PDF to valid PDF/A-1b/2b/2u/3b &amp; Factur-X/ZUGFeRD locally in-browser or CLI. 99.5% veraPDF pass vs 89.7% Ghostscript. Zero uploads.">
+<meta property="og:image" content="https://aspic.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PDF to PDF/A Converter — 99.5% veraPDF Pass, Local | Aspic">
+<meta name="twitter:description" content="99.5% veraPDF pass on 1,039 GovDocs1 PDFs vs 89.7% Ghostscript. Local WASM &amp; Rust CLI; Pro £79 once.">
+<meta name="twitter:image" content="https://aspic.dev/og.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Aspic","applicationCategory":"BusinessApplication","operatingSystem":"Web, Linux, macOS, Windows","offers":[{"@type":"Offer","price":"0","priceCurrency":"GBP"},{"@type":"Offer","price":"79","priceCurrency":"GBP"}],"description":"PDF to PDF/A converter validated by veraPDF"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","name":"Aspic","url":"https://aspic.dev/","downloadUrl":"https://github.com/Huckcity/aspic/releases","image":"https://aspic.dev/og.png","applicationCategory":"BusinessApplication","operatingSystem":"Web, Linux, macOS, Windows","description":"Convert PDFs to valid PDF/A-1b, 2b, 2u and 3b (plus Factur-X / ZUGFeRD e-invoices) locally in WebAssembly, Rust CLI or library. 99.5% veraPDF pass rate.","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"GBP"},{"@type":"Offer","name":"Aspic Pro (Browser & Desktop)","price":"79","priceCurrency":"GBP"},{"@type":"Offer","name":"Aspic Commercial (Closed-source Apps & SaaS)","price":"490","priceCurrency":"GBP"}],"publisher":{"@type":"Organization","name":"ALGD LTD","url":"https://algd.store"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Are my PDF files uploaded to a server?","acceptedAnswer":{"@type":"Answer","text":"No. The converter runs locally in your browser tab as WebAssembly with zero third-party font or payload requests. Verify zero uploads in DevTools Network."}},{"@type":"Question","name":"Does Aspic validate Factur-X / ZUGFeRD EN 16931 XML?","acceptedAnswer":{"@type":"Answer","text":"Aspic embeds your CII XML into PDF/A-3b with the required Factur-X XMP metadata and auto-detected profile. It does not run EN 16931 XSD or Schematron validation — validate XML with KoSIT or Mustangproject."}},{"@type":"Question","name":"What can't Aspic do?","acceptedAnswer":{"@type":"Answer","text":"Aspic does not run OCR on scanned images, does not generate accessible PDF/A-a tagged structure trees or PDF/A-4, and cannot embed JPEG 2000 into PDF/A-1."}},{"@type":"Question","name":"How does Aspic compare to Ghostscript for PDF/A?","acceptedAnswer":{"@type":"Answer","text":"On 1,039 real GovDocs1 government PDFs judged by veraPDF 1.28, Aspic passes 99.5% vs Ghostscript 10.07's 89.7% (and preserves visual appearance on 76.1% vs 53.6%) at 0.07 s median per file."}}]}]}</script>
 </head>
 <body>
 <div class="wrap">
 <header class="top">
   <a class="brand" href="/"><span class="jar" aria-hidden="true"></span><b>Aspic</b></a>
-  <nav><a href="#proof">Proof</a><a href="#einvoice">E-invoices</a><a href="#cli">CLI &amp; library</a><a href="#pricing">Pricing</a></nav>
+  <nav>
+    <a href="#proof">Proof</a>
+    <a href="#einvoice">E-invoices</a>
+    <a href="#cli">CLI &amp; library</a>
+    <a href="/vs-ghostscript-pdfa/">vs Ghostscript</a>
+    <a href="#pricing">Pricing</a>
+  </nav>
 </header>
 
 <div class="hero">
   <div>
-    <div class="eyebrow">PDF/A-1b · 2b · 2u · 3b</div>
-    <h1>Preserve any PDF as <em>valid</em> PDF/A.</h1>
-    <p class="lede">Aspic rewrites a PDF so it meets the archival standard: it embeds the fonts, matches every glyph width, fixes colour, metadata, forms and annotations, and leaves the pages looking the way they did. Every claim on this page was checked with veraPDF, the PDF Association's reference validator.</p>
+    <div class="eyebrow">PDF/A · Factur-X · ZUGFeRD</div>
+    <h1>PDF/A that passes <em>veraPDF</em> the first time.</h1>
+    <p class="lede">Pass court filing, tax archive, and EU e-invoice checks without Ghostscript failing 10% of PDFs or rasterizing text. Runs 100% locally in WebAssembly or a single Rust binary — zero uploads.</p>
     <div class="proofline">
       <div><strong id="pl-aspic">99.5%</strong><span>of 1,039 government PDFs pass veraPDF</span></div>
       <div><strong id="pl-gs">89.7%</strong><span>Ghostscript, same files, same validator</span></div>
@@ -33,22 +49,29 @@
 
   <div class="bench" id="app">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose PDF files">
-      <div class="eyebrow">Drop PDFs here</div>
-      <h3>or click to choose files</h3>
-      <p>Converted in this tab. Your files are not uploaded.</p>
+      <div class="eyebrow">Test a PDF free (up to 10 pages)</div>
+      <h3>Drop or choose PDF files</h3>
+      <p>100% local in this tab — safe for court, tax, and invoice files.</p>
       <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
     </div>
-    <div class="controls">
-      <div><label for="level">Standard</label>
+    <div class="sample-row">
+      <span>No PDF handy? <button type="button" id="sampleBtn">Try sample invoice PDF</button></span>
+      <span class="note">Verify zero uploads in DevTools → Network.</span>
+    </div>
+    <div class="controls" style="grid-template-columns:1fr">
+      <div><label for="level">Archival standard</label>
         <select id="level">
           <option value="2b" selected>PDF/A-2b (recommended)</option>
           <option value="2u">PDF/A-2u (searchable text)</option>
           <option value="1b">PDF/A-1b (oldest systems)</option>
           <option value="3b">PDF/A-3b (with attachments)</option>
         </select></div>
-      <div><label for="pw">Password (only if the PDF has one)</label><input type="password" id="pw" autocomplete="off"></div>
     </div>
-    <div class="invoice"><span>E-invoice:</span><button id="pickxml" type="button">Attach Factur-X / ZUGFeRD XML</button><span id="xmlname" class="note"></span><input type="file" id="xml" accept=".xml,text/xml" hidden></div>
+    <div class="invoice"><span>E-invoice:</span><button id="pickxml" type="button">Attach Factur-X / ZUGFeRD XML <span class="pro-pill">Pro</span></button><span id="xmlname" class="note"></span><input type="file" id="xml" accept=".xml,text/xml" hidden></div>
+    <details class="pw-fold">
+      <summary>Encrypted PDF? Enter password</summary>
+      <input type="password" id="pw" autocomplete="off" placeholder="Password (only if required)">
+    </details>
     <div class="licbox" id="licbox"></div>
     <div class="results" id="results"></div>
   </div>
@@ -56,7 +79,8 @@
 
 <section id="proof">
   <h2>Measured, not promised</h2>
-  <p class="sub">Two public corpora, every file converted and then judged by veraPDF 1.28. "Unchanged" means the first pages render the same before and after (poppler, under 0.5% of pixels different). Ghostscript ran its documented PDF/A recipe on the same files.</p>
+  <p class="sub">Two public corpora, every file converted and then judged by veraPDF 1.28. "Unchanged" means the first pages render the same before and after (poppler, under 0.5% of pixels different). Ghostscript ran its documented PDF/A recipe on the same files. <a href="/vs-ghostscript-pdfa/">Full Aspic vs Ghostscript breakdown →</a></p>
+  <div class="table-wrap">
   <table class="proof">
     <thead><tr><th>Converter</th><th>Corpus</th><th>Passes veraPDF</th><th>Passes and looks unchanged</th></tr></thead>
     <tbody id="prooftable">
@@ -66,77 +90,80 @@
       <tr><td>Ghostscript 10.07</td><td>pdf.js test suite, same files</td><td class="n">89.9%<div class="bar gs"><i style="width:89.9%"></i></div></td><td class="n">66.7%<div class="bar gs"><i style="width:66.7%"></i></div></td></tr>
     </tbody>
   </table>
-  <p class="note" style="margin-top:12px">Of the government PDFs whose fonts were already embedded, every one renders unchanged. The rest never had their fonts embedded, so no file holds the original shapes: Aspic embeds a metric-matched substitute, and the reference renderer improvises its own, which is where the remaining pixel differences come from. Method and per-file results are in the repository.</p>
-  <div class="grid3">
-    <div class="card"><div class="tag">Fonts</div><h3>Embeds what was never embedded</h3><p>Finds the font on the machine or embeds a metric-matched substitute, rebuilds TrueType, Type 1 and CFF programs so widths and glyphs match, and removes characters that could only ever draw a blank box.</p></div>
-    <div class="card"><div class="tag">Colour</div><h3>Keeps colours where they were</h3><p>Adds an output intent and device-independent colour spaces, using a CMYK profile that reproduces what viewers already show, and repairs broken embedded ICC profiles.</p></div>
-    <div class="card"><div class="tag">Structure</div><h3>Repairs damaged files</h3><p>Rebuilds broken cross-reference tables, decrypts (with your password), removes JavaScript and actions the standard forbids, and draws appearances for annotations that had none.</p></div>
   </div>
+  <div class="grid3">
+    <div class="card"><div class="tag">Fonts</div><h3>Keeps text searchable, never rasterized</h3><p>CLI checks local system fonts first, then falls back to bundled SIL OFL Liberation/Noto substitutes (embedding permitted); browser WASM uses bundled fonts only. Matches glyph widths and removes unmapped glyphs.</p></div>
+    <div class="card"><div class="tag">Colour</div><h3>Fixes ICC colour without shifting print</h3><p>Adds an output intent and device-independent colour spaces, using a CMYK profile that reproduces what viewers already show, and repairs broken embedded ICC profiles.</p></div>
+    <div class="card"><div class="tag">Structure</div><h3>Repairs corrupt PDFs portals reject</h3><p>Rebuilds broken cross-reference tables, decrypts (with your password), strips forbidden JavaScript and actions, and generates missing annotation appearances.</p></div>
+  </div>
+  <p class="note" style="margin-top:16px"><strong>Honest limits:</strong> No OCR on scanned images; no accessible PDF/A-a tagged structure trees or PDF/A-4; CJK fonts not bundled in WASM; JPEG 2000 images cannot go into PDF/A-1.</p>
 </section>
 
 <section id="einvoice">
   <div class="split">
     <div>
       <div class="eyebrow">Factur-X · ZUGFeRD · XRechnung</div>
-      <h2>Turn an invoice into an e-invoice</h2>
-      <p class="sub">Germany and France now require structured e-invoices, and the hybrid format is a PDF/A-3 with the invoice XML inside. Give Aspic your invoice PDF and its CII XML: it converts the PDF, embeds the XML with the right relationship, and writes the Factur-X metadata schema, detecting the profile (Minimum to Extended, or XRechnung) from the XML.</p>
+      <h2>Factur-X &amp; ZUGFeRD e-invoices — no per-invoice fees</h2>
+      <p class="sub">Meet Germany's 2025 and France's 2026 B2B e-invoice mandates locally. Merge your invoice PDF + CII XML into valid PDF/A-3b (Minimum through Extended, or XRechnung auto-detected) for £79 once — or embed in your SaaS with a Commercial licence. <a href="/factur-x-zugferd-pdfa3/">Factur-X / ZUGFeRD guide →</a></p>
+      <p class="note"><strong>Scope note:</strong> Aspic embeds your CII XML and writes the required Factur-X XMP metadata; it does not run EN 16931 XSD/Schematron validation (validate your XML with KoSIT or Mustangproject).</p>
     </div>
-<pre class="cli"><span class="c"># PDF/A-3b with the invoice embedded</span>
+<pre class="cli"><span class="c"># PDF/A-3b with Factur-X / ZUGFeRD XML embedded</span>
 aspic convert invoice.pdf --facturx factur-x.xml -o e-invoice.pdf
 
-<span class="c"># any other attachment, with its AFRelationship</span>
+<span class="c"># any other PDF/A-3 attachment, with AFRelationship</span>
 aspic convert report.pdf --attach data.csv:Source -o report-a3.pdf</pre>
   </div>
 </section>
 
 <section id="cli">
   <div class="split">
-<pre class="cli"><span class="c"># one file</span>
+<pre class="cli"><span class="c"># convert one file</span>
 aspic convert scan.pdf -o scan-pdfa.pdf
 
-<span class="c"># a whole folder, all cores, searchable text</span>
+<span class="c"># batch a whole folder across all CPU cores (PDF/A-2u)</span>
 aspic convert ./inbox -o ./archive --level u
 
-<span class="c"># what was fixed</span>
+<span class="c"># print every fix applied</span>
 aspic convert in.pdf -o out.pdf --report</pre>
     <div>
       <div class="eyebrow">Command line · Rust library · WebAssembly</div>
       <h2>The same engine everywhere</h2>
-      <p class="sub">One Rust engine runs this page, the command line on Linux, macOS and Windows, and your own code as a library. No Java, no Ghostscript, no server. It is open source under the AGPL; a commercial licence lets you ship it inside closed-source products and services.</p>
-      <p><a href="https://github.com/Huckcity/aspic">Source and releases on GitHub</a></p>
+      <p class="sub">One Rust engine powers this page, the static CLI on Linux, macOS and Windows, and your backend as a library. No Java, no Ghostscript, no cloud server. Open source under AGPL-3.0; a Commercial licence removes AGPL obligations for closed-source apps and SaaS. <a href="/pdf-to-pdfa-cli-rust-linux/">Linux CLI &amp; Rust guide →</a></p>
+      <p><a href="https://github.com/Huckcity/aspic">Source &amp; binaries on GitHub</a></p>
     </div>
   </div>
 </section>
 
 <section id="pricing">
   <h2>Pricing</h2>
-  <p class="sub">One-off prices. No subscriptions, no accounts: you get a key you paste in, checked on your own machine.</p>
+  <p class="sub">One-off licences. No subscriptions, no per-page fees, no accounts — just an offline Ed25519 key checked on your own machine.</p>
+  <div class="anchor-bar"><strong>How it compares:</strong> Pro is <strong>£79 once</strong> (vs ~£240/yr for Adobe Acrobat Pro). Commercial is <strong>£490 once per product</strong> (vs £2,000+/yr per-server PDF/A SDKs like pdfTools, Apryse or iText — no sales calls).</div>
   <div class="prices">
-    <div class="price"><h3>Free</h3><div class="amt">£0</div>
-      <ul><li>Every PDF/A level in this browser tab</li><li>Files up to 10 pages, one at a time</li><li>Command line and library under the AGPL</li></ul>
-      <a class="btn ghost" href="#app">Convert a file</a></div>
-    <div class="price feature"><h3>Pro</h3><div class="amt">£79 <small>one-off</small></div>
-      <ul><li>Unlimited pages</li><li>Batch: drop a whole folder of PDFs</li><li>Factur-X / ZUGFeRD e-invoices and attachments</li><li>Every update in version 1</li></ul>
-      <a class="btn amber" href="/buy/pro">Buy Pro</a></div>
-    <div class="price"><h3>Commercial</h3><div class="amt">£490 <small>one-off</small></div>
-      <ul><li>Use the engine in one closed-source product or hosted service, free of AGPL obligations</li><li>Command line, library and WebAssembly builds</li><li>Includes Pro</li></ul>
-      <a class="btn" href="/buy/commercial">Buy a commercial licence</a></div>
+    <div class="price"><h3>Free</h3><div class="amt">£0</div><div class="tier-sub">Try in browser · open-source CLI</div>
+      <ul><li>Every PDF/A level in this browser tab</li><li>Files up to 10 pages, one at a time</li><li>CLI and Rust library under AGPL-3.0</li></ul>
+      <a class="btn ghost" href="#app">Test a PDF free</a></div>
+    <div class="price feature"><h3>Pro</h3><div class="amt">£79 <small>one-off</small></div><div class="tier-sub">Browser &amp; desktop · 1 person, all your machines</div>
+      <ul><li>Unlimited pages in the browser app</li><li>Batch conversion: drop a whole folder of PDFs</li><li>Factur-X / ZUGFeRD e-invoices &amp; PDF/A-3 attachments</li><li>Every v1.x update included (currently v0.1)</li></ul>
+      <a class="btn amber" href="/buy/pro">Buy Pro — £79</a></div>
+    <div class="price"><h3>Commercial</h3><div class="amt">£490 <small>one-off</small></div><div class="tier-sub">Closed-source apps &amp; SaaS · 1 product</div>
+      <ul><li>Ship in one closed-source product or hosted SaaS free of AGPL</li><li>Unlimited developers, CPU cores, CI &amp; servers (self-hosted, no DPA needed)</li><li>CLI, Rust library &amp; WebAssembly builds + includes Pro</li><li>Every v1.x update · <a href="https://github.com/Huckcity/aspic/blob/main/COMMERCIAL.md">Read commercial terms</a></li></ul>
+      <a class="btn" href="/buy/commercial">Buy Commercial — £490</a></div>
   </div>
-  <p class="note" style="margin-top:14px">Already bought? <a href="#" id="enterkey">Enter your key</a> · <a href="/lost">Lost your key?</a> · 14-day refunds, no questions.</p>
+  <div class="reassure"><strong>Test your own PDFs free above.</strong> Instant offline key (never phones home) · ALGD LTD (UK Co. NI744090) Stripe invoice receipt · <strong>14-day full refund</strong>, no questions. Already bought? <a href="#" id="enterkey">Enter your key</a> · <a href="/lost">Lost your key?</a></div>
 </section>
 
 <section class="faq">
   <h2>Questions</h2>
-  <details><summary>What is PDF/A, and which level do I need?</summary><p>PDF/A (ISO 19005) is the archival form of PDF: everything needed to show the document is inside the file, so it opens the same in decades. Choose 2b unless someone asks otherwise. 2u also guarantees the text can be searched and copied. 1b is for older systems that only accept PDF/A-1. 3b allows attached files and is the basis of Factur-X and ZUGFeRD e-invoices.</p></details>
-  <details><summary>How do you know the output is valid?</summary><p>Every result on this page comes from veraPDF, the open-source validator the PDF Association and the PDF/A Competence Center endorse. The benchmark scripts and corpus lists are in the repository so anyone can rerun them.</p></details>
-  <details><summary>Will my document look different?</summary><p>Not if its fonts were embedded: in our tests every such file rendered the same. If a font was never embedded, the original shapes aren't in the file at all; Aspic embeds the same font from your system when it can, and otherwise a substitute with the same widths, so lines break in the same places.</p></details>
-  <details><summary>Are my files uploaded?</summary><p>No. The converter runs in your browser tab as WebAssembly; the page never sends your documents anywhere.</p></details>
-  <details><summary>What can't it do?</summary><p>It doesn't produce the accessible "a" levels, which need a tagged structure tree written by a person or a model. It doesn't run OCR. Files that need a password open only when you give it. JPEG 2000 images can't go into PDF/A-1.</p></details>
+  <details><summary>What is PDF/A, and which level do I need?</summary><p>PDF/A (ISO 19005) is the archival form of PDF: everything needed to display the document is embedded inside the file. Choose 2b unless asked otherwise. 2u guarantees searchable/copyable Unicode text. 1b is for legacy portals that only accept PDF/A-1. 3b permits embedded files and powers Factur-X and ZUGFeRD e-invoices.</p></details>
+  <details><summary>How do you know the output is valid?</summary><p>Every benchmark figure on this page was produced by veraPDF 1.28, the PDF Association's reference validator. Benchmark scripts and corpus lists are published in the GitHub repository so you can rerun them.</p></details>
+  <details><summary>Will my document look different?</summary><p>Not if its fonts were already embedded: on GovDocs1, every such file rendered unchanged. When a source PDF never embedded its fonts, no file contains the original outlines — Aspic embeds the matching system font (CLI) or a metric-matched SIL OFL substitute (Liberation/Noto), whereas poppler improvises a different substitute, which accounts for the remaining pixel differences in the table above.</p></details>
+  <details><summary>Are my files uploaded? Is there any DSGVO/GDPR tracking?</summary><p>Your PDFs never leave your browser tab — conversion runs locally in WebAssembly and this site loads no third-party Google Fonts. Verify zero payload uploads in DevTools → Network.</p></details>
+  <details><summary>What can't Aspic do?</summary><p>It does not produce accessible PDF/A-a tagged structure trees or PDF/A-4, does not run OCR on scans, does not validate EN 16931 XML/Schematron rules inside Factur-X files, and cannot place JPEG 2000 images into PDF/A-1.</p></details>
 </section>
 
 <footer>
-  <span>Aspic · archival PDF, checked by veraPDF</span>
-  <span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="https://github.com/Huckcity/aspic">GitHub</a> · <a href="mailto:hello@aspic.dev">hello@aspic.dev</a></span>
+  <span>Aspic · made by ALGD LTD, company number NI744090, Omagh, Northern Ireland</span>
+  <span><a href="/vs-ghostscript-pdfa/">vs Ghostscript</a> · <a href="/factur-x-zugferd-pdfa3/">Factur-X / ZUGFeRD</a> · <a href="/pdf-to-pdfa-cli-rust-linux/">Linux CLI</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="https://github.com/Huckcity/aspic">GitHub</a> · <a href="mailto:hello@aspic.dev">hello@aspic.dev</a></span>
 </footer>
 </div>
 <script type="module" src="/app.js"></script>

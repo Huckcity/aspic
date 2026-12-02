@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aspic vs Ghostscript for PDF/A: 99.5% vs 89.7% veraPDF</title>
+<meta name="description" content="Ghostscript PDF/A failing veraPDF or rasterizing text? Compare Aspic vs Ghostscript 10.07 across 1,039 GovDocs1 and 1,108 pdf.js files.">
+<link rel="canonical" href="https://aspic.dev/vs-ghostscript-pdfa/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://aspic.dev/vs-ghostscript-pdfa/">
+<meta property="og:title" content="Aspic vs Ghostscript for PDF/A: 99.5% vs 89.7% veraPDF">
+<meta property="og:description" content="99.5% vs 89.7% veraPDF 1.28 pass rate on 1,039 GovDocs1 PDFs, 76.1% vs 53.6% unchanged rendering, 0.07 s median per file.">
+<meta property="og:image" content="https://aspic.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="jar" aria-hidden="true"></span><b>Aspic</b></a>
+  <nav><a href="/">Converter</a><a href="/vs-ghostscript-pdfa/">vs Ghostscript</a><a href="/factur-x-zugferd-pdfa3/">Factur-X</a><a href="/pdf-to-pdfa-cli-rust-linux/">CLI</a><a href="/#pricing">Pricing</a></nav>
+</header>
+<main class="prose" style="padding:40px 0">
+  <div class="eyebrow">Ghostscript PDF/A alternative</div>
+  <h1>Aspic vs Ghostscript for PDF/A conversion</h1>
+  <p class="lede">Ghostscript is the default open-source recipe for turning PDFs into PDF/A — until real-world PDFs fail veraPDF validation, lose searchable text, or break fonts and colours. We tested both converters on two public corpora and judged every output with veraPDF 1.28.</p>
+  <div class="table-wrap">
+  <table class="proof">
+    <thead><tr><th>Converter</th><th>Corpus</th><th>Passes veraPDF 1.28</th><th>Passes &amp; visually unchanged</th></tr></thead>
+    <tbody>
+      <tr class="us"><td><b>Aspic</b></td><td>GovDocs1 (1,039 government PDFs)</td><td class="n">99.5%</td><td class="n">76.1%</td></tr>
+      <tr><td>Ghostscript 10.07</td><td>GovDocs1 (same 1,039 files)</td><td class="n">89.7%</td><td class="n">53.6%</td></tr>
+      <tr class="us"><td><b>Aspic</b></td><td>pdf.js test suite (1,108 broken/edge PDFs)</td><td class="n">93.4%</td><td class="n">83.0%</td></tr>
+      <tr><td>Ghostscript 10.07</td><td>pdf.js test suite (same 1,108 files)</td><td class="n">89.9%</td><td class="n">66.7%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h2>Why Ghostscript fails 10% of real documents</h2>
+  <p>Ghostscript re-interprets the entire PDF page stream through a PostScript/PDF rendering pipeline, which frequently strips glyph mappings, alters ICC colour spaces, or rejects damaged cross-reference tables. Aspic rewrites the PDF structure surgically in Rust — embedding missing fonts with exact metric widths, repairing broken ICC profiles and XMP metadata, and keeping text selectable at <strong>0.07 s median per file</strong>.</p>
+  <p>Bonus: Aspic runs natively in WebAssembly (zero uploads in your browser) and embeds Factur-X / ZUGFeRD XML into PDF/A-3b out of the box.</p>
+  <p style="margin-top:26px"><a class="btn amber" href="/" style="text-decoration:none;display:inline-block">Test your PDF free in browser</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">See Pro (£79) &amp; Commercial (£490)</a></p>
+</main>
+<footer>
+  <span>Aspic · made by ALGD LTD, NI744090</span>
+  <span><a href="/">Converter</a> · <a href="/factur-x-zugferd-pdfa3/">Factur-X</a> · <a href="/pdf-to-pdfa-cli-rust-linux/">Linux CLI</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "06995c55049c44a690db2415803dc9a5"}'></script>
+</body>
+</html>

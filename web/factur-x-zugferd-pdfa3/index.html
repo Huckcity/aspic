@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factur-X &amp; ZUGFeRD PDF/A-3 CLI &amp; Local Converter | Aspic</title>
+<meta name="description" content="Embed Factur-X, ZUGFeRD or XRechnung CII XML into veraPDF-valid PDF/A-3b locally in your browser or Rust CLI. No Java, no per-invoice fees.">
+<link rel="canonical" href="https://aspic.dev/factur-x-zugferd-pdfa3/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://aspic.dev/factur-x-zugferd-pdfa3/">
+<meta property="og:title" content="Factur-X &amp; ZUGFeRD PDF/A-3 CLI &amp; Local Converter | Aspic">
+<meta property="og:description" content="Create veraPDF-valid PDF/A-3b Factur-X and ZUGFeRD hybrid e-invoices locally without Java or per-invoice SaaS fees.">
+<meta property="og:image" content="https://aspic.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="jar" aria-hidden="true"></span><b>Aspic</b></a>
+  <nav><a href="/">Converter</a><a href="/vs-ghostscript-pdfa/">vs Ghostscript</a><a href="/factur-x-zugferd-pdfa3/">Factur-X</a><a href="/pdf-to-pdfa-cli-rust-linux/">CLI</a><a href="/#pricing">Pricing</a></nav>
+</header>
+<main class="prose" style="padding:40px 0">
+  <div class="eyebrow">DE 2025 · FR 2026 B2B E-invoicing</div>
+  <h1>Factur-X &amp; ZUGFeRD PDF/A-3b — zero Java, zero per-invoice fees</h1>
+  <p class="lede">Hybrid EU e-invoices combine a human-readable PDF/A-3b invoice with an embedded Cross Industry Invoice (CII) XML file and matching Factur-X XMP metadata. Aspic converts your PDF to veraPDF-valid PDF/A-3b and embeds the XML in one command or browser drag-and-drop.</p>
+<pre class="cli"><span class="c"># Auto-detects Minimum, Basic WL, Basic, EN 16931, Extended or XRechnung profile</span>
+aspic convert invoice.pdf --facturx factur-x.xml -o e-invoice.pdf
+
+<span class="c"># Or embed any PDF/A-3 attachment with explicit AFRelationship</span>
+aspic convert report.pdf --attach schedule.csv:Source -o report-a3.pdf</pre>
+  <h2>What Aspic handles — and what stays yours</h2>
+  <ul>
+    <li><strong>PDF/A-3b archival conversion:</strong> Embeds missing fonts, fixes colour spaces and writes valid PDF/A-3b structure (99.5% veraPDF pass on GovDocs1).</li>
+    <li><strong>Automatic Factur-X / ZUGFeRD metadata:</strong> Detects the CII profile URN from your XML and writes the required Factur-X XMP extension schema and <code>/AFRelationship /Alternative</code> (or <code>/Data</code>) link.</li>
+    <li><strong>Honest scope:</strong> Aspic does not validate EN 16931 XSD or Schematron business rules inside your XML — run KoSIT Validator or Mustangproject on your XML before embedding.</li>
+    <li><strong>Self-hosted &amp; DSGVO-clean:</strong> Runs locally in your process or browser tab with no cloud upload and no DPA required.</li>
+  </ul>
+  <p style="margin-top:24px"><a class="btn amber" href="/#pricing" style="text-decoration:none;display:inline-block">Pro £79 once · Commercial £490 once</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Try PDF/A converter free</a></p>
+</main>
+<footer>
+  <span>Aspic · made by ALGD LTD, NI744090</span>
+  <span><a href="/">Converter</a> · <a href="/vs-ghostscript-pdfa/">vs Ghostscript</a> · <a href="/pdf-to-pdfa-cli-rust-linux/">Linux CLI</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "06995c55049c44a690db2415803dc9a5"}'></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "account_id": "e94a36090777d8eea8968737e7c9ffe8",
-  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "drop-trailing-slash" },
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "auto-trailing-slash" },
   "workers_dev": false,
   "routes": [
     { "pattern": "aspic.dev", "custom_domain": true },

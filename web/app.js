@@ -94,7 +94,7 @@ function upsell(el, why) {
   el.querySelector('.actions')?.remove();
   const a = document.createElement('div');
   a.className = 'actions';
-  a.innerHTML = `<span class="note">${esc(why)}</span><a class="btn amber" href="/buy/pro">Get Pro, £79 once</a><a href="#" class="note" data-key>I have a key</a>`;
+  a.innerHTML = `<span class="note">${esc(why)}</span><a class="btn amber" href="/buy/pro">Get Pro, £79 once</a><a href="#" class="note" data-key>I have a key</a><span class="note">Offline key · ALGD LTD receipt · 14-day refund</span>`;
   a.querySelector('[data-key]').onclick = (e) => {
     e.preventDefault();
     askKey();
@@ -134,7 +134,7 @@ async function convertOne(file) {
   const url = URL.createObjectURL(new Blob([res.pdf], { type: 'application/pdf' }));
   const a = document.createElement('div');
   a.className = 'actions';
-  a.innerHTML = `<a class="btn" href="${url}" download="${esc(outName)}">Download ${esc(outName)}</a><span class="note">checked against the PDF/A rules veraPDF tests</span>`;
+  a.innerHTML = `<a class="btn" href="${url}" download="${esc(outName)}">Download ${esc(outName)}</a><span class="note">Converted locally — verify with veraPDF.</span>`;
   el.appendChild(a);
 }
 
@@ -159,6 +159,20 @@ async function handle(files) {
 }
 
 drop.onclick = () => fileInput.click();
+if ($('#sampleBtn')) {
+  $('#sampleBtn').onclick = async () => {
+    const btn = $('#sampleBtn');
+    btn.disabled = true;
+    try {
+      const r = await fetch('/samples/sample-invoice.pdf');
+      const blob = await r.blob();
+      const f = new File([blob], 'sample-invoice.pdf', { type: 'application/pdf' });
+      await convertOne(f);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
 drop.onkeydown = (e) => {
   if (e.key === 'Enter' || e.key === ' ') fileInput.click();
 };

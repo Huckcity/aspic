@@ -27,3 +27,8 @@ Converts PDFs to PDF/A-1b, 2b, 2u and 3b (with attachments and Factur-X/ZUGFeRD/
 
 ## Launch
 See docs/LAUNCH.md: public repo, aspic.dev, live Stripe, deploy.
+
+## Community & Directory Listings (2026-12-02)
+
+- `ocrmypdf/OCRmyPDF` issue #1803 (open, optional PDF/A backend): https://github.com/ocrmypdf/OCRmyPDF/issues/1803
+- `py-pdf/awesome-pdf` PR #84 (open): https://github.com/py-pdf/awesome-pdf/pull/84

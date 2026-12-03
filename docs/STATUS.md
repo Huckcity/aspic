@@ -32,3 +32,7 @@ See docs/LAUNCH.md: public repo, aspic.dev, live Stripe, deploy.
 
 - `ocrmypdf/OCRmyPDF` issue #1803 (open, optional PDF/A backend): https://github.com/ocrmypdf/OCRmyPDF/issues/1803
 - `py-pdf/awesome-pdf` PR #84 (open): https://github.com/py-pdf/awesome-pdf/pull/84
+
+## OCRmyPDF plugin (3 Dec 2026)
+
+`integrations/ocrmypdf/` is `ocrmypdf-aspic` (MIT): it answers OCRmyPDF's `generate_pdfa` hook with `aspic convert`. GovDocs1 zip 001 (284 PDFs), OCRmyPDF 17.14.2, veraPDF 1.28 2b: default `--pdfa-backend auto` 284/284 pass with the plugin vs 201/284 stock (Ghostscript 10.07.1). Per file: `integrations/ocrmypdf/bench/results-govdocs-001.csv`; rerun with `integrations/ocrmypdf/bench/run.sh`. Landing page: https://aspic.dev/ocrmypdf-pdfa-plugin/. PyPI: `.github/workflows/ocrmypdf-plugin-release.yml` publishes on tag `ocrmypdf-aspic-v*` once PyPI trusts it and the repo variable `PUBLISH_PYPI=true` is set. Until then, install from git.

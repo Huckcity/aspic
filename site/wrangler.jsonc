@@ -25,5 +25,6 @@
   },
   "secrets_store_secrets": [
     { "binding": "STRIPE_KEY_STORE", "store_id": "326ef1c3d83948b19fab8818143b0e38", "secret_name": "ALGD_STRIPE_RESTRICTED" }
-  ]
+  ],
+  "tail_consumers": [{ "service": "lookout-tail" }]
 }

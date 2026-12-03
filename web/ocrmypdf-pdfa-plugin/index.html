@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ocrmypdf-aspic","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","url":"https://aspic.dev/ocrmypdf-pdfa-plugin/","downloadUrl":"https://pypi.org/project/ocrmypdf-aspic/","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"publisher":{"@type":"Organization","name":"ALGD LTD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ocrmypdf-aspic","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","url":"https://aspic.dev/ocrmypdf-pdfa-plugin/","downloadUrl":"https://github.com/Huckcity/aspic/tree/main/integrations/ocrmypdf","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"publisher":{"@type":"Organization","name":"ALGD LTD"}}
 </script>
 </head>
 <body>
@@ -29,7 +29,7 @@
   <h1>Valid PDF/A from OCRmyPDF, with Aspic in place of Ghostscript</h1>
   <p class="lede">OCRmyPDF hands its PDF/A conversion to Ghostscript. On real archives that step is where things go wrong: files refused until you pick a <code>--color-conversion-strategy</code>, outputs that say PDF/A but fail veraPDF, pages that come back looking different. <strong>ocrmypdf-aspic</strong> is a small plugin that gives that one step to Aspic. OCR, metadata and optimisation stay with OCRmyPDF.</p>
 <pre class="cli"><span class="c"># in the same Python environment as ocrmypdf</span>
-pip install ocrmypdf-aspic
+pip install &quot;ocrmypdf-aspic @ git+https://github.com/Huckcity/aspic#subdirectory=integrations/ocrmypdf&quot;
 
 <span class="c"># plus the aspic binary (or a release from GitHub)</span>
 cargo install aspic
@@ -59,7 +59,7 @@ ocrmypdf --output-type pdfa-2 scan.pdf archived.pdf
 
   <h2>Licences</h2>
   <p>The plugin is MIT. Aspic is AGPL-3.0 and runs as a separate program, so using it in your own scanning setup costs nothing. If you ship it inside a closed-source product or run it in a hosted service and can't meet the AGPL, the <strong>£490 Commercial licence</strong> covers one product, paid once, for every v1 release.</p>
-  <p style="margin-top:26px"><a class="btn amber" href="https://pypi.org/project/ocrmypdf-aspic/" style="text-decoration:none;display:inline-block">ocrmypdf-aspic on PyPI</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">Commercial licence (£490)</a></p>
+  <p style="margin-top:26px"><a class="btn amber" href="https://github.com/Huckcity/aspic/tree/main/integrations/ocrmypdf" style="text-decoration:none;display:inline-block">ocrmypdf-aspic on GitHub</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">Commercial licence (£490)</a></p>
 </main>
 <footer>
   <span>Aspic · made by ALGD LTD, NI744090</span>

@@ -1,0 +1,23 @@
+name: ocrmypdf-aspic release
+# Publishes integrations/ocrmypdf to PyPI through trusted publishing (OIDC, no stored token).
+# Runs on tags ocrmypdf-aspic-v* once the repo variable PUBLISH_PYPI is 'true' and PyPI
+# trusts this workflow (project ocrmypdf-aspic, workflow ocrmypdf-plugin-release.yml).
+on:
+  push:
+    tags: ["ocrmypdf-aspic-v*"]
+  workflow_dispatch:
+jobs:
+  pypi:
+    if: vars.PUBLISH_PYPI == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+        working-directory: integrations/ocrmypdf
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: integrations/ocrmypdf/dist

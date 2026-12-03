@@ -52,6 +52,10 @@ aspic convert in.pdf -o out.pdf --report              # list every fix
 
 Fonts that were never embedded are looked up on the machine first (`--font-dir` adds directories, `--no-system-fonts` turns the lookup off), then replaced with a bundled substitute: Liberation Sans, Serif or Mono for text, Noto Sans Math and Symbols 2 for symbol fonts. The substitute's advance widths are rewritten to the document's own widths, so lines break exactly where they did.
 
+### OCRmyPDF
+
+[`ocrmypdf-aspic`](integrations/ocrmypdf) is an OCRmyPDF plugin (MIT) that makes OCRmyPDF's PDF/A with Aspic instead of Ghostscript: `pip install ocrmypdf-aspic` next to OCRmyPDF, with the `aspic` binary on `PATH`. On the 284 PDFs of GovDocs1 zip 001, OCRmyPDF's output passed veraPDF for 284 files with the plugin and 201 without it ([results](integrations/ocrmypdf/README.md#results)).
+
 ### Library
 
 ```rust

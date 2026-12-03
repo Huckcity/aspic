@@ -30,3 +30,17 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --profile wasm --lib --target wasm32-unknown-unknown
+  ocrmypdf-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y ghostscript
+      - run: cargo build --release
+      - uses: astral-sh/setup-uv@v6
+      - name: unit and end-to-end tests (real OCRmyPDF + aspic)
+        working-directory: integrations/ocrmypdf
+        run: |
+          export PATH="$GITHUB_WORKSPACE/target/release:$PATH"
+          uv run --with pytest --with-editable . pytest -q tests

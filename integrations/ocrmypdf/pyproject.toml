@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ocrmypdf-aspic"
+version = "0.1.0"
+description = "OCRmyPDF plugin that makes the PDF/A with Aspic instead of Ghostscript"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["ocrmypdf>=16"]
+keywords = ["ocrmypdf", "pdfa", "pdf/a", "veraPDF", "ghostscript", "archival", "paperless-ngx"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+  "Topic :: Office/Business",
+]
+
+[project.urls]
+Homepage = "https://aspic.dev/ocrmypdf-pdfa-plugin/"
+Source = "https://github.com/Huckcity/aspic/tree/main/integrations/ocrmypdf"
+Issues = "https://github.com/Huckcity/aspic/issues"
+
+[project.entry-points.ocrmypdf]
+aspic = "ocrmypdf_aspic"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ocrmypdf_aspic"]

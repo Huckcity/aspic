@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCRmyPDF PDF/A plugin: valid PDF/A without Ghostscript failures | Aspic</title>
+<meta name="description" content="OCRmyPDF output failing veraPDF or refused for colour conversion? ocrmypdf-aspic replaces Ghostscript's PDF/A step: 284/284 GovDocs1 files pass veraPDF vs 201 with stock OCRmyPDF.">
+<link rel="canonical" href="https://aspic.dev/ocrmypdf-pdfa-plugin/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://aspic.dev/ocrmypdf-pdfa-plugin/">
+<meta property="og:title" content="OCRmyPDF PDF/A plugin: 284/284 files pass veraPDF">
+<meta property="og:description" content="pip install ocrmypdf-aspic and OCRmyPDF makes its PDF/A with Aspic instead of Ghostscript. 100% vs 70.8% veraPDF pass rate on 284 GovDocs1 PDFs.">
+<meta property="og:image" content="https://aspic.dev/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ocrmypdf-aspic","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","url":"https://aspic.dev/ocrmypdf-pdfa-plugin/","downloadUrl":"https://pypi.org/project/ocrmypdf-aspic/","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"publisher":{"@type":"Organization","name":"ALGD LTD"}}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="jar" aria-hidden="true"></span><b>Aspic</b></a>
+  <nav><a href="/">Converter</a><a href="/vs-ghostscript-pdfa/">vs Ghostscript</a><a href="/ocrmypdf-pdfa-plugin/">OCRmyPDF</a><a href="/factur-x-zugferd-pdfa3/">Factur-X</a><a href="/pdf-to-pdfa-cli-rust-linux/">CLI</a><a href="/#pricing">Pricing</a></nav>
+</header>
+<main class="prose" style="padding:40px 0">
+  <div class="eyebrow">OCRmyPDF plugin · MIT · free</div>
+  <h1>Valid PDF/A from OCRmyPDF, with Aspic in place of Ghostscript</h1>
+  <p class="lede">OCRmyPDF hands its PDF/A conversion to Ghostscript. On real archives that step is where things go wrong: files refused until you pick a <code>--color-conversion-strategy</code>, outputs that say PDF/A but fail veraPDF, pages that come back looking different. <strong>ocrmypdf-aspic</strong> is a small plugin that gives that one step to Aspic. OCR, metadata and optimisation stay with OCRmyPDF.</p>
+<pre class="cli"><span class="c"># in the same Python environment as ocrmypdf</span>
+pip install ocrmypdf-aspic
+
+<span class="c"># plus the aspic binary (or a release from GitHub)</span>
+cargo install aspic
+
+<span class="c"># nothing else to change: OCRmyPDF loads the plugin itself</span>
+ocrmypdf --output-type pdfa-2 scan.pdf archived.pdf
+<span class="c">#  ... PDF/A-2b made by Aspic (3 x embedded missing font (substitute); ...)</span></pre>
+
+  <h2>284 government PDFs through OCRmyPDF, judged by veraPDF</h2>
+  <p>All 284 PDFs in GovDocs1 zip 001, run through OCRmyPDF 17.14.2 with <code>--skip-text --ocr-engine none --output-type pdfa-2</code>, once as installed (Ghostscript 10.07.1) and once with the plugin (Aspic 0.1.0). Every output was checked by veraPDF 1.28, the PDF Association's reference validator, with the PDF/A-2b profile. "Unchanged" means the first three pages render the same before and after.</p>
+  <div class="table-wrap">
+  <table class="proof">
+    <thead><tr><th>OCRmyPDF, default <code>--pdfa-backend auto</code></th><th>Output written</th><th>Passes veraPDF 1.28</th><th>Passes &amp; unchanged</th><th>Median s/file</th></tr></thead>
+    <tbody>
+      <tr class="us"><td><b>with ocrmypdf-aspic</b></td><td class="n">284</td><td class="n">284 (100%)</td><td class="n">223 (78.5%)</td><td class="n">1.03</td></tr>
+      <tr><td>as installed (Ghostscript)</td><td class="n">273</td><td class="n">201 (70.8%)</td><td class="n">110 (38.7%)</td><td class="n">1.24</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>With <code>--pdfa-backend ghostscript</code>, which skips OCRmyPDF's own repair pass, the plugin scores 283/284 (one file fails five rules) against the same 201. Without the plugin, OCRmyPDF refused 11 files over colour conversion, wrote 3 it reported as not PDF/A, and 69 more that it reported as PDF/A failed veraPDF. Every file, exit code and timing is in the <a href="https://github.com/Huckcity/aspic/tree/main/integrations/ocrmypdf">plugin's results CSV</a>, with the script that reruns it.</p>
+
+  <h2>Why the Ghostscript step fails</h2>
+  <p>Ghostscript makes a PDF/A by interpreting every page and writing a new file from what it drew. Fonts that were never embedded get substituted without the document's widths, unusual colour spaces have to be converted wholesale, and anything it cannot express is dropped. Aspic edits the PDF in place: it embeds missing fonts with the widths the document asks for, adds device-independent colour without converting your images, writes XMP that agrees with the Info dictionary, and removes only what ISO 19005 forbids. The same engine scores <a href="/vs-ghostscript-pdfa/">99.5% vs Ghostscript's 89.7%</a> on 1,039 GovDocs1 files as a standalone converter.</p>
+
+  <h2>Settings</h2>
+  <p>Everything is an environment variable, so the plugin behaves the same from the command line, the Python API (<code>ocrmypdf.ocr</code>) and any service that calls it: <code>ASPIC_BINARY</code> points at the executable, <code>ASPIC_ARGS</code> adds options such as <code>--font-dir /srv/fonts</code>, and <code>ASPIC_FALLBACK=ghostscript</code> hands a file back to Ghostscript if Aspic cannot convert it. <code>--output-type pdfa-1</code>, <code>pdfa-2</code> and <code>pdfa-3</code> map to PDF/A-1b, 2b and 3b.</p>
+
+  <h2>Licences</h2>
+  <p>The plugin is MIT. Aspic is AGPL-3.0 and runs as a separate program, so using it in your own scanning setup costs nothing. If you ship it inside a closed-source product or run it in a hosted service and can't meet the AGPL, the <strong>£490 Commercial licence</strong> covers one product, paid once, for every v1 release.</p>
+  <p style="margin-top:26px"><a class="btn amber" href="https://pypi.org/project/ocrmypdf-aspic/" style="text-decoration:none;display:inline-block">ocrmypdf-aspic on PyPI</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">Commercial licence (£490)</a></p>
+</main>
+<footer>
+  <span>Aspic · made by ALGD LTD, NI744090</span>
+  <span><a href="/">Converter</a> · <a href="/vs-ghostscript-pdfa/">vs Ghostscript</a> · <a href="/factur-x-zugferd-pdfa3/">Factur-X</a> · <a href="/pdf-to-pdfa-cli-rust-linux/">Linux CLI</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></span>
+</footer>
+</div>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "06995c55049c44a690db2415803dc9a5"}'></script>
+</body>
+</html>

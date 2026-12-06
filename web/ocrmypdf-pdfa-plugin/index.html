@@ -29,7 +29,7 @@
   <h1>Valid PDF/A from OCRmyPDF, with Aspic in place of Ghostscript</h1>
   <p class="lede">OCRmyPDF hands its PDF/A conversion to Ghostscript. On real archives that step is where things go wrong: files refused until you pick a <code>--color-conversion-strategy</code>, outputs that say PDF/A but fail veraPDF, pages that come back looking different. <strong>ocrmypdf-aspic</strong> is a small plugin that gives that one step to Aspic. OCR, metadata and optimisation stay with OCRmyPDF.</p>
 <pre class="cli"><span class="c"># in the same Python environment as ocrmypdf</span>
-pip install &quot;ocrmypdf-aspic @ git+https://github.com/Huckcity/aspic#subdirectory=integrations/ocrmypdf&quot;
+pip install ocrmypdf-aspic
 
 <span class="c"># plus the aspic binary (or a release from GitHub)</span>
 cargo install aspic

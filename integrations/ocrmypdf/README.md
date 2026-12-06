@@ -3,8 +3,8 @@
 An [OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) plugin that makes the PDF/A with [Aspic](https://aspic.dev) instead of Ghostscript. Install it next to OCRmyPDF and every PDF/A that OCRmyPDF would have handed to Ghostscript goes through Aspic. OCR, metadata and optimisation work exactly as before.
 
 ```sh
-# in the same environment as ocrmypdf (PyPI release pending: `pip install ocrmypdf-aspic` once it is up)
-pip install "ocrmypdf-aspic @ git+https://github.com/Huckcity/aspic#subdirectory=integrations/ocrmypdf"
+# in the same environment as ocrmypdf
+pip install ocrmypdf-aspic
 # and the aspic binary: a release from https://github.com/Huckcity/aspic/releases, or
 cargo install aspic
 

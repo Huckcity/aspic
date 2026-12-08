@@ -3,17 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Linux Batch PDF to PDF/A CLI &amp; Rust Library | Aspic</title>
-<meta name="description" content="Convert folders of PDFs to PDF/A-1b, 2b, 2u or 3b on Linux, macOS &amp; Windows with a single Rust binary—0.07s median, no JVM, no Ghostscript.">
+<title>Convert PDF to PDF/A-2b from the Command Line: Linux CLI &amp; Rust Library | Aspic</title>
+<meta name="description" content="Convert PDFs or whole folders to PDF/A-1b, 2b, 2u or 3b from the command line with one static binary that needs neither Java nor Ghostscript. 284 of 284 GovDocs1 files pass veraPDF.">
 <link rel="canonical" href="https://aspic.dev/pdf-to-pdfa-cli-rust-linux/">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://aspic.dev/pdf-to-pdfa-cli-rust-linux/">
-<meta property="og:title" content="Linux Batch PDF to PDF/A CLI &amp; Rust Library | Aspic">
-<meta property="og:description" content="Single static Rust binary for batch PDF to PDF/A conversion across all CPU cores. 99.5% veraPDF pass rate; AGPL or £490 commercial licence.">
+<meta property="og:title" content="Convert PDF to PDF/A-2b from the Command Line: Linux CLI &amp; Rust Library">
+<meta property="og:description" content="One static binary for batch PDF to PDF/A on Linux, macOS and Windows, with exit codes and JSON reports for CI. 99.5% veraPDF pass rate on 1,039 GovDocs1 PDFs.">
 <meta property="og:image" content="https://aspic.dev/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Which PDF/A level should I convert to?","acceptedAnswer":{"@type":"Answer","text":"PDF/A-2b is the default and what most archives and e-filing portals accept. Use --level u (PDF/A-2u) when the text must stay searchable and copyable, --part 3 (PDF/A-3b) when you attach files such as a Factur-X or ZUGFeRD invoice, and --part 1 only when a rule still asks for PDF/A-1b."}},
+{"@type":"Question","name":"Does the Aspic CLI need Java or Ghostscript?","acceptedAnswer":{"@type":"Answer","text":"No. The Linux build is one statically linked executable with no runtime dependencies, so it runs on any distribution and on its own in a FROM scratch container image. Builds for macOS and Windows are on the same release page."}},
+{"@type":"Question","name":"How do I use it in CI?","acceptedAnswer":{"@type":"Answer","text":"aspic convert exits 0 when every file converted, 1 when any file failed and 2 on a usage error, and keeps going past a bad file in a batch. Run it with -q and let the exit code fail the job, or add --report-json for a per-file record of what was fixed."}},
+{"@type":"Question","name":"Does Aspic run OCR?","acceptedAnswer":{"@type":"Answer","text":"No. For scanned documents, run OCRmyPDF and install the ocrmypdf-aspic plugin so OCRmyPDF's PDF/A step uses Aspic instead of Ghostscript."}},
+{"@type":"Question","name":"Is the CLI free for commercial use?","acceptedAnswer":{"@type":"Answer","text":"The AGPL-3.0 doesn't forbid commercial use. Its condition is about source code: if you ship Aspic inside a program or run it as part of a service, that program's source has to be offered under the AGPL too. The Commercial licence, £490 once for one product, removes that condition."}}
+]}
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -23,19 +32,113 @@
 </header>
 <main class="prose" style="padding:40px 0">
   <div class="eyebrow">Linux · macOS · Windows · Rust</div>
-  <h1>Batch PDF to PDF/A on Linux — one static Rust binary</h1>
-  <p class="lede">Skip JVM memory overhead and flaky Ghostscript shell-outs. Aspic compiles to a single static binary and Rust crate that converts entire folders across all CPU cores at 0.07 s median per file, using local system fonts first and bundled SIL OFL fonts as fallback.</p>
-<pre class="cli"><span class="c"># Convert an entire directory to searchable PDF/A-2u across all cores</span>
+  <h1>Convert PDF to PDF/A from the command line</h1>
+  <p class="lede">Aspic is one static binary that turns a PDF, a list of PDFs or a whole folder into PDF/A-1b, 2b, 2u or 3b. There's no JVM to size and no Ghostscript to shell out to. It exits non-zero when a file fails and writes a JSON record of every fix, so it fits a cron job or a CI step. The same engine is a Rust crate for your own backend.</p>
+
+  <h2>Install</h2>
+<pre class="cli"><span class="c"># Linux x86-64: one statically linked file, no dependencies</span>
+curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.0/aspic-linux-x86_64
+curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+install -m 755 aspic-linux-x86_64 ~/.local/bin/aspic
+
+<span class="c"># or build it with Cargo</span>
+cargo install aspic</pre>
+  <p>The <a href="https://github.com/Huckcity/aspic/releases/tag/v0.1.0">v0.1.0 release</a> also has builds for Linux ARM64, macOS (Apple silicon and Intel) and Windows. Because the Linux build is static, the same file runs on any distribution, and on its own in a <code>FROM scratch</code> container image.</p>
+
+  <h2>Convert one file, a list or a folder</h2>
+<pre class="cli"><span class="c"># one file to PDF/A-2b (the default)</span>
+aspic convert scan.pdf -o scan-pdfa.pdf
+
+<span class="c"># a whole folder, searchable PDF/A-2u</span>
 aspic convert ./incoming -o ./archive --level u
 
-<span class="c"># Single file with detailed JSON/text fix report</span>
-aspic convert filing.pdf -o filing-pdfa.pdf --report
+<span class="c"># PDF/A-3b with a Factur-X / ZUGFeRD invoice embedded</span>
+aspic convert invoice.pdf --facturx factur-x.xml -o invoice-a3.pdf
 
-<span class="c"># Embed Factur-X XML in a CI or billing pipeline</span>
-aspic convert invoice.pdf --facturx factur-x.xml -o invoice-a3.pdf</pre>
-  <h2>Open-source AGPL or £490 once for closed-source SaaS</h2>
-  <p>Download prebuilt static binaries from <a href="https://github.com/Huckcity/aspic/releases">GitHub Releases</a> under AGPL-3.0, or buy a one-off <strong>£490 Commercial licence</strong> covering unlimited developers, cores, CI runners and production servers for one closed-source product or hosted service — self-hosted, no DPA, no per-server SDK tax.</p>
-  <p style="margin-top:24px"><a class="btn" href="/buy/commercial" style="text-decoration:none;display:inline-block">Buy Commercial Licence — £490</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Test in browser free</a></p>
+<span class="c"># an encrypted input, and your own fonts for anything not embedded</span>
+aspic convert locked.pdf --password "$PDF_PASSWORD" --font-dir /srv/fonts -o archived.pdf</pre>
+  <div class="table-wrap">
+  <table class="proof">
+    <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>-o, --output PATH</code></td><td>Output file, or a directory when converting several files</td></tr>
+      <tr><td><code>--part 1|2|3</code></td><td>PDF/A part (default 2)</td></tr>
+      <tr><td><code>--level b|u</code></td><td><code>b</code> keeps the look; <code>u</code> also guarantees Unicode text (default <code>b</code>)</td></tr>
+      <tr><td><code>--facturx INVOICE.xml</code></td><td>Embed a Factur-X / ZUGFeRD / XRechnung invoice (implies <code>--part 3</code>)</td></tr>
+      <tr><td><code>--attach FILE[:REL]</code></td><td>Embed any file, with relationship Source, Data, Alternative, Supplement or Unspecified (implies <code>--part 3</code>)</td></tr>
+      <tr><td><code>--password PW</code></td><td>Password for an encrypted input</td></tr>
+      <tr><td><code>--font-dir DIR</code> · <code>--no-system-fonts</code></td><td>Extra fonts to search for anything not embedded · use only the bundled substitutes</td></tr>
+      <tr><td><code>-j, --jobs N</code></td><td>Files converted in parallel (default: number of CPUs)</td></tr>
+      <tr><td><code>--report</code> · <code>--report-json FILE</code> · <code>-q</code></td><td>Print what was fixed · write it as JSON (single file) · print only errors</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Exit codes and reports for pipelines</h2>
+  <p><code>aspic convert</code> exits <strong>0</strong> when every file converted, <strong>1</strong> when any file failed, and <strong>2</strong> on a usage error. A bad file doesn't stop the batch. This is the released 0.1.0 binary on a folder with one file that isn't a PDF:</p>
+<pre class="cli">$ aspic convert in -o out --level u
+error: in/broken.pdf: not a PDF file
+[2/3] in/second.pdf (1 missing fonts substituted)
+[3/3] in/sample-invoice.pdf (1 missing fonts substituted)
+2 converted, 1 failed
+$ echo $?
+1</pre>
+  <p>With <code>--report</code> it says what it changed and why, so a substituted font never goes unnoticed. <code>--report-json</code> writes the same thing for your logs:</p>
+<pre class="cli">$ aspic convert sample-invoice.pdf -o invoice-pdfa.pdf --report
+sample-invoice.pdf -&gt; invoice-pdfa.pdf: PDF/A-2b (1 missing fonts substituted)
+         1  added sRGB output intent
+         1  embedded missing font (substitute)
+         1  wrote XMP metadata
+    warning: font Helvetica was not embedded; embedded bundled Liberation Sans in its place
+
+$ aspic convert sample-invoice.pdf -o invoice-pdfa.pdf --report-json fixes.json
+$ cat fixes.json
+{"pages": 1, "encrypted": false, "repaired": false, "fixes": {"added sRGB output intent": 1, "embedded missing font (substitute)": 1, "wrote XMP metadata": 1}, "warnings": ["font Helvetica was not embedded; embedded bundled Liberation Sans in its place"]}</pre>
+  <p>Aspic's own exit code says the conversion ran. To prove the result, check it with veraPDF as a separate step, which is how every number on this site was produced:</p>
+<pre class="cli">aspic convert ./incoming -o ./archive -q
+podman run --rm -v "$PWD/archive:/data:Z" docker.io/verapdf/cli:v1.28.1 -f 2b --format text /data</pre>
+
+  <h2>How often the output passes veraPDF</h2>
+  <p>Every output below was checked with veraPDF 1.28, the PDF Association's reference validator, using the profile for the level asked for. GovDocs1 is real US government documents; the pdf.js suite is the PDF viewer's collection of broken and unusual files.</p>
+  <div class="table-wrap">
+  <table class="proof">
+    <thead><tr><th>Level</th><th>Flag</th><th>GovDocs1 (1,039)</th><th>pdf.js tests (1,108)</th></tr></thead>
+    <tbody>
+      <tr><td>PDF/A-1b</td><td><code>--part 1</code></td><td class="n">99.4%</td><td class="n">94.0%</td></tr>
+      <tr class="us"><td><b>PDF/A-2b</b></td><td>default</td><td class="n">99.5%</td><td class="n">93.4%</td></tr>
+      <tr><td>PDF/A-2u</td><td><code>--level u</code></td><td class="n">99.5%</td><td class="n">93.2%</td></tr>
+      <tr><td>PDF/A-3b</td><td><code>--part 3</code></td><td class="n">99.4%</td><td class="n">93.1%</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Median time per file was 0.07 s on GovDocs1, running one file per process. On 8 December 2026 the released binary converted the 284 PDFs of GovDocs1 zip 001 with one <code>aspic convert</code> folder command, and all 284 passed PDF/A-2b. Ghostscript 10.07.1 with its default policy passed 117 of the same files. The <a href="/vs-ghostscript-pdfa/">Ghostscript comparison</a> breaks the failures down rule by rule and gives the commands to rerun it.</p>
+
+  <h2>As a Rust library</h2>
+<pre class="cli"><span class="c">// cargo add aspic</span>
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let input = std::fs::read("in.pdf")?;
+    let opts = aspic::Options { part: 2, conformance: 'U', ..Default::default() };
+    let (pdf, report) = aspic::convert(&amp;input, &amp;opts).map_err(|e| e.to_string())?;
+    std::fs::write("out.pdf", pdf)?;
+    for (fix, count) in &amp;report.fixes { println!("{count} × {fix}"); }
+    Ok(())
+}</pre>
+  <p>The browser converter on the <a href="/">home page</a> is the same engine compiled to WebAssembly.</p>
+
+  <h2>Open source under AGPL, or £490 once for closed source</h2>
+  <p>The CLI, library and WebAssembly build are AGPL-3.0. The AGPL lets you use, change and share Aspic, but if you ship it inside a program or run it as part of a service, that program's source has to be offered under the AGPL too. If you can't do that, the <strong>£490 Commercial licence</strong> covers one product, paid once, for every v1 release: unlimited developers, cores, CI runners and servers, self-hosted, with no per-server fee. See the <a href="https://github.com/Huckcity/aspic/blob/main/COMMERCIAL.md">commercial terms</a>.</p>
+
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Which PDF/A level should I convert to?</summary><p>PDF/A-2b is the default and what most archives and e-filing portals accept. Use <code>--level u</code> (PDF/A-2u) when the text must stay searchable and copyable, <code>--part 3</code> (PDF/A-3b) when you attach files such as a <a href="/factur-x-zugferd-pdfa3/">Factur-X or ZUGFeRD invoice</a>, and <code>--part 1</code> only when a rule still asks for PDF/A-1b.</p></details>
+    <details><summary>Does it need Java or Ghostscript?</summary><p>No. The Linux build is one statically linked executable with no runtime dependencies, so it runs on any distribution and on its own in a <code>FROM scratch</code> container image. Builds for macOS and Windows are on the same release page.</p></details>
+    <details><summary>How do I use it in CI?</summary><p><code>aspic convert</code> exits 0 when every file converted, 1 when any file failed and 2 on a usage error, and keeps going past a bad file in a batch. Run it with <code>-q</code> and let the exit code fail the job, add <code>--report-json</code> for a record of what was fixed, and run veraPDF afterwards if your archive wants independent proof.</p></details>
+    <details><summary>Does Aspic run OCR?</summary><p>No. For scanned documents, run OCRmyPDF and install the <a href="/ocrmypdf-pdfa-plugin/">ocrmypdf-aspic plugin</a>, so OCRmyPDF's PDF/A step uses Aspic instead of Ghostscript.</p></details>
+    <details><summary>Is the CLI free for commercial use?</summary><p>The AGPL-3.0 doesn't forbid commercial use. Its condition is about source code: if you ship Aspic inside a program or run it as part of a service, that program's source has to be offered under the AGPL too. The Commercial licence, £490 once for one product, removes that condition.</p></details>
+  </div>
+
+  <p style="margin-top:30px"><a class="btn" href="https://github.com/Huckcity/aspic/releases/tag/v0.1.0" style="text-decoration:none;display:inline-block">Download v0.1.0</a> <a class="btn amber" href="/buy/commercial" style="text-decoration:none;display:inline-block;margin-left:10px">Buy Commercial Licence: £490</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Test in browser free</a></p>
 </main>
 <footer>
   <span>Aspic · made by ALGD LTD, NI744090</span>

@@ -59,11 +59,14 @@ Fonts that were never embedded are looked up on the machine first (`--font-dir` 
 ### Library
 
 ```rust
-let input = std::fs::read("in.pdf")?;
-let opts = aspic::Options { part: 2, conformance: 'U', ..Default::default() };
-let (pdf, report) = aspic::convert(&input, &opts)?;
-std::fs::write("out.pdf", pdf)?;
-for (fix, count) in &report.fixes { println!("{count} × {fix}"); }
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let input = std::fs::read("in.pdf")?;
+    let opts = aspic::Options { part: 2, conformance: 'U', ..Default::default() };
+    let (pdf, report) = aspic::convert(&input, &opts).map_err(|e| e.to_string())?;
+    std::fs::write("out.pdf", pdf)?;
+    for (fix, count) in &report.fixes { println!("{count} × {fix}"); }
+    Ok(())
+}
 ```
 
 ### WebAssembly

@@ -3,17 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aspic vs Ghostscript for PDF/A: 99.5% vs 89.7% veraPDF</title>
-<meta name="description" content="Ghostscript PDF/A failing veraPDF or rasterizing text? Compare Aspic vs Ghostscript 10.07 across 1,039 GovDocs1 and 1,108 pdf.js files.">
+<title>Ghostscript PDF/A Failing veraPDF? Aspic vs Ghostscript, Rule by Rule</title>
+<meta name="description" content="Why Ghostscript's PDF/A output fails veraPDF, rule by rule, on 1,039 GovDocs1 PDFs: Aspic passes 99.5% vs Ghostscript 10.07's 89.7%. Commands to rerun it yourself.">
 <link rel="canonical" href="https://aspic.dev/vs-ghostscript-pdfa/">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://aspic.dev/vs-ghostscript-pdfa/">
-<meta property="og:title" content="Aspic vs Ghostscript for PDF/A: 99.5% vs 89.7% veraPDF">
-<meta property="og:description" content="99.5% vs 89.7% veraPDF 1.28 pass rate on 1,039 GovDocs1 PDFs, 76.1% vs 53.6% unchanged rendering, 0.07 s median per file.">
+<meta property="og:title" content="Ghostscript PDF/A Failing veraPDF? Aspic vs Ghostscript, Rule by Rule">
+<meta property="og:description" content="99.5% vs 89.7% veraPDF 1.28 pass rate on 1,039 GovDocs1 PDFs, the veraPDF rules Ghostscript's output breaks, and the commands to rerun the test.">
 <meta property="og:image" content="https://aspic.dev/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"Why does Ghostscript's PDF/A output fail veraPDF?","acceptedAnswer":{"@type":"Answer","text":"On 1,039 GovDocs1 PDFs, 107 Ghostscript 10.07 outputs failed veraPDF 1.28 (PDF/A-2b). 67 had layer (optional content) configurations with no Name or an incomplete Order array (rules 6.9-1 and 6.9-3), 31 broke font rules (mostly text that draws the .notdef glyph, 6.2.11.8-1, and CIDSet streams that do not match the font, 6.2.11.4.2-2), and 24 carried no PDF/A identification in their XMP metadata at all (6.6.4-1). Aspic passes 105 of those 107 files."}},
+{"@type":"Question","name":"Does -dPDFACompatibilityPolicy=1 make Ghostscript pass?","acceptedAnswer":{"@type":"Answer","text":"It helps a lot, but not all the way. On GovDocs1 zip 001, Ghostscript 10.07.1 with its default policy 0 passed veraPDF on 117 of 284 files: in 165 it printed \"reverting to normal PDF output\", wrote an ordinary PDF and still exited with code 0. With -dPDFACompatibilityPolicy=1 it drops the offending feature instead (overprint settings, annotations, image interpolation) and 254 of 284 passed. The 30 still failing were mostly layer configurations (23 files). Aspic 0.1.0 passed all 284."}},
+{"@type":"Question","name":"Will Aspic change how my pages look?","acceptedAnswer":{"@type":"Answer","text":"Not when the PDF already embeds its fonts: all 290 such GovDocs1 files rendered the same after conversion. PDF/A requires every font to be embedded, so when the original relies on fonts it never embedded, Aspic embeds a local or bundled substitute with the widths the document asks for, and that substitute is what changes the look. Every one of Aspic's visually changed outputs was a file of that kind."}},
+{"@type":"Question","name":"Can I keep OCRmyPDF and replace only the Ghostscript step?","acceptedAnswer":{"@type":"Answer","text":"Yes. The ocrmypdf-aspic plugin (MIT) hands OCRmyPDF's PDF/A step to Aspic. On GovDocs1 zip 001, OCRmyPDF 17.14.2 with the plugin produced 284 of 284 files that pass veraPDF, against 201 as installed with Ghostscript."}},
+{"@type":"Question","name":"What does Aspic cost?","acceptedAnswer":{"@type":"Answer","text":"The CLI and Rust library are free under AGPL-3.0, and the browser converter is free for files up to 10 pages. Aspic Pro is £79 once for unlimited pages and folder batches in the browser and desktop app. The Commercial licence is £490 once for one closed-source product or hosted service."}}
+]}
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -24,22 +33,133 @@
 <main class="prose" style="padding:40px 0">
   <div class="eyebrow">Ghostscript PDF/A alternative</div>
   <h1>Aspic vs Ghostscript for PDF/A conversion</h1>
-  <p class="lede">Ghostscript is the default open-source recipe for turning PDFs into PDF/A — until real-world PDFs fail veraPDF validation, lose searchable text, or break fonts and colours. We tested both converters on two public corpora and judged every output with veraPDF 1.28.</p>
+  <p class="lede">Ghostscript is the usual open-source way to make a PDF/A, and on real documents it is also the usual reason a file fails validation. We converted the same public corpora with both tools and checked every output with veraPDF 1.28, the PDF Association's reference validator. This page lists which rules Ghostscript's output breaks, how often, what Aspic does about each, and where Ghostscript still does better.</p>
   <div class="table-wrap">
   <table class="proof">
-    <thead><tr><th>Converter</th><th>Corpus</th><th>Passes veraPDF 1.28</th><th>Passes &amp; visually unchanged</th></tr></thead>
+    <thead><tr><th>Converter</th><th>Corpus</th><th>Passes veraPDF 1.28 (PDF/A-2b)</th><th>Passes &amp; looks unchanged</th><th>Median s/file</th></tr></thead>
     <tbody>
-      <tr class="us"><td><b>Aspic</b></td><td>GovDocs1 (1,039 government PDFs)</td><td class="n">99.5%</td><td class="n">76.1%</td></tr>
-      <tr><td>Ghostscript 10.07</td><td>GovDocs1 (same 1,039 files)</td><td class="n">89.7%</td><td class="n">53.6%</td></tr>
-      <tr class="us"><td><b>Aspic</b></td><td>pdf.js test suite (1,108 broken/edge PDFs)</td><td class="n">93.4%</td><td class="n">83.0%</td></tr>
-      <tr><td>Ghostscript 10.07</td><td>pdf.js test suite (same 1,108 files)</td><td class="n">89.9%</td><td class="n">66.7%</td></tr>
+      <tr class="us"><td><b>Aspic 0.1.0</b></td><td>GovDocs1, 1,039 government PDFs</td><td class="n">1,034 (99.5%)</td><td class="n">791 (76.1%)</td><td class="n">0.07</td></tr>
+      <tr><td>Ghostscript 10.07.1</td><td>GovDocs1, same 1,039 files</td><td class="n">932 (89.7%)</td><td class="n">557 (53.6%)</td><td class="n">0.26</td></tr>
+      <tr class="us"><td><b>Aspic 0.1.0</b></td><td>pdf.js test suite, 1,108 broken and edge-case PDFs</td><td class="n">1,035 (93.4%)</td><td class="n">920 (83.0%)</td><td class="n">0.01</td></tr>
+      <tr><td>Ghostscript 10.07.1</td><td>pdf.js test suite, same 1,108 files</td><td class="n">996 (89.9%)</td><td class="n">739 (66.7%)</td><td class="n">0.08</td></tr>
     </tbody>
   </table>
   </div>
-  <h2>Why Ghostscript fails 10% of real documents</h2>
-  <p>Ghostscript re-interprets the entire PDF page stream through a PostScript/PDF rendering pipeline, which frequently strips glyph mappings, alters ICC colour spaces, or rejects damaged cross-reference tables. Aspic rewrites the PDF structure surgically in Rust — embedding missing fonts with exact metric widths, repairing broken ICC profiles and XMP metadata, and keeping text selectable at <strong>0.07 s median per file</strong>.</p>
-  <p>Bonus: Aspic runs natively in WebAssembly (zero uploads in your browser) and embeds Factur-X / ZUGFeRD XML into PDF/A-3b out of the box.</p>
-  <p style="margin-top:26px"><a class="btn amber" href="/" style="text-decoration:none;display:inline-block">Test your PDF free in browser</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">See Pro (£79) &amp; Commercial (£490)</a></p>
+  <p class="note">"Looks unchanged": the first three pages of the input and the output, rendered by poppler at 40 dpi, differ on fewer than 0.5% of pixels by more than 40 levels. Per-file results for every run are in <a href="https://github.com/Huckcity/aspic/blob/main/docs/results-per-file.csv">results-per-file.csv</a>.</p>
+  <div class="anchor-bar"><strong>Check your exit codes.</strong> With its default <code>-dPDFACompatibilityPolicy=0</code>, Ghostscript 10.07.1 gave up on PDF/A for 165 of 284 government PDFs, printed <code>reverting to normal PDF output</code>, and still exited with code 0. Only 117 of its 284 outputs passed veraPDF. <a href="#rerun">The run, with every command</a></div>
+
+  <h2>The veraPDF rules Ghostscript's output breaks</h2>
+  <p>107 of Ghostscript's 1,039 GovDocs1 outputs failed veraPDF. Grouped by the rule they broke (one file can break several), the failures fall into a few classes. Aspic passes 105 of those 107 files.</p>
+  <div class="specimens">
+    <div class="specimen">
+      <div class="name">Layers with no name</div>
+      <div class="meta">ISO 19005-2 §6.9 · rules 6.9-1, 6.9-3</div>
+      <span class="stamp bad">67 files</span>
+      <ul>
+        <li>The optional content configuration has no <code>Name</code>, or its <code>Order</code> array leaves some layers out.</li>
+        <li>Ghostscript keeps the source's layers, but not in a form PDF/A allows.</li>
+        <li>Aspic names each configuration and adds the missing layers to <code>Order</code>. All 67 pass.</li>
+      </ul>
+    </div>
+    <div class="specimen">
+      <div class="name">Fonts</div>
+      <div class="meta">§6.2.11 · 6.2.11.8-1 (23) · 6.2.11.4.2-2 (13) · 6.2.11.4.1-1 (6) · 6.2.11.5-1 (2)</div>
+      <span class="stamp bad">31 files</span>
+      <ul>
+        <li>Text that draws the <code>.notdef</code> glyph, CIDSet streams that list glyphs the embedded font doesn't have, fonts left unembedded, and widths that disagree with the font program.</li>
+        <li>Aspic removes the optional CIDSet, embeds missing fonts with the document's own widths, matches embedded widths to the font dictionary, and removes characters that would show <code>.notdef</code>. 29 of the 31 pass.</li>
+      </ul>
+    </div>
+    <div class="specimen">
+      <div class="name">Not marked as PDF/A at all</div>
+      <div class="meta">§6.6.4 · rule 6.6.4-1, with 6.1.7.1-2 in the same files</div>
+      <span class="stamp bad">24 files</span>
+      <ul>
+        <li>The XMP metadata carries no PDF/A identification, so any archive or validator treats the output as an ordinary PDF.</li>
+        <li>The same 24 files also break the stream framing rule 6.1.7.1-2.</li>
+        <li>With Ghostscript's default settings this becomes the biggest class by far: in the rerun below, 164 of 284 outputs, each after Ghostscript printed <code>reverting to normal PDF output</code> and exited with code 0.</li>
+        <li>Aspic writes XMP that declares the part and level and agrees with the Info dictionary. 23 of the 24 pass.</li>
+      </ul>
+    </div>
+    <div class="specimen">
+      <div class="name">Smaller classes</div>
+      <div class="meta">6.3.2-1 · 6.5.1-1 · 6.2.5-1 · 6.2.4.x</div>
+      <span class="stamp bad">4–5 each</span>
+      <ul>
+        <li>Annotations with no print flag (5 files), forbidden actions such as JavaScript (4), transfer functions in graphics states (4) and spot colours defined two different ways (4).</li>
+        <li>Aspic sets the annotation flags, removes forbidden actions and transfer functions, and unifies Separation colour spaces that share a name.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="specimen" style="margin-top:16px">
+    <div class="name">Aspic's own five GovDocs1 failures</div>
+    <div class="meta">002186 · 003639 · 004122 · 004148 · 004946</div>
+    <span class="stamp wait">5 files</span>
+    <ul>
+      <li>One file each: glyph widths that disagree with the font (6.2.11.5-1), a forbidden action (6.5.1-1), a <code>.notdef</code> reference (6.2.11.8-1), DeviceCMYK with no CMYK output intent (6.2.4.3-3), and a DeviceN colour space without <code>Colorants</code> (6.2.4.4-1).</li>
+      <li>Ghostscript passes three of these five. They are open issues in Aspic, not hidden ones.</li>
+    </ul>
+  </div>
+
+  <h2>Passing veraPDF is half the job: does the page still look the same?</h2>
+  <p>A PDF/A that validates but no longer looks like the original is a different document. Of Ghostscript's 932 passing GovDocs1 outputs, 375 rendered differently from the input. Of Aspic's 1,034 passing outputs, 243 did, and every one of those 243 is a file whose original never embedded its fonts. PDF/A requires embedded fonts, so a substitute has to be drawn in their place. Where the original already embedded its fonts, Aspic left all 290 such files looking the same.</p>
+
+  <h2 id="rerun">Rerun it on your own machine</h2>
+  <p>The full benchmark takes a day to set up, and its Ghostscript wrapper script wasn't kept in the repository. So here is a smaller run with every flag shown: GovDocs1 zip 001 (284 PDFs, 291 MB) from <a href="https://digitalcorpora.org/corpora/file-corpora/files/">Digital Corpora</a>, the released <a href="https://github.com/Huckcity/aspic/releases/tag/v0.1.0">Aspic 0.1.0</a> binary, Ghostscript 10.07.1 with its own documented PDF/A recipe, and veraPDF 1.28.1. Paths are Fedora's; Debian keeps Ghostscript's files under <code>/usr/share/ghostscript/&lt;version&gt;/</code>. Run on 8 December 2026:</p>
+<pre class="cli"><span class="c"># the corpus</span>
+curl -O https://digitalcorpora.s3.amazonaws.com/corpora/files/govdocs1/zipfiles/001.zip
+unzip -j 001.zip '*.pdf' -d in
+
+<span class="c"># Aspic: the whole folder in one command</span>
+aspic convert in -o aspic
+
+<span class="c"># Ghostscript's PDFA_def.ps with the sRGB profile filled in and the placeholder title removed</span>
+sed -e '/\/Title (Title)/d' -e '/\/DOCINFO pdfmark/d' \
+    -e 's#(srgb.icc)#(/usr/share/ghostscript/iccprofiles/srgb.icc)#' \
+    /usr/share/ghostscript/lib/PDFA_def.ps &gt; PDFA_def.ps
+
+<span class="c"># Ghostscript, once per file (policy 0 is its default; rerun with 1 for the third row).</span>
+<span class="c"># Give PDFA_def.ps as an absolute path: with a relative one, Ghostscript 10.07 stops with</span>
+<span class="c"># "Failed to open the supplied ICCProfile for reading" even with --permit-file-read.</span>
+mkdir gs
+for f in in/*.pdf; do
+  gs -q -dPDFA=2 -dBATCH -dNOPAUSE -dNOOUTERSAVE -sColorConversionStrategy=RGB \
+     -sDEVICE=pdfwrite -dPDFACompatibilityPolicy=0 \
+     --permit-file-read=/usr/share/ghostscript/iccprofiles/ \
+     -sOutputFile=gs/$(basename "$f") "$PWD/PDFA_def.ps" "$f"
+done
+
+<span class="c"># judge both folders with veraPDF's official image</span>
+podman run --rm -v "$PWD:/data:Z" docker.io/verapdf/cli:v1.28.1 -f 2b --format text aspic gs</pre>
+  <div class="table-wrap">
+  <table class="proof">
+    <thead><tr><th>Converter (zip 001, 284 PDFs)</th><th>Output written</th><th>Passes veraPDF 1.28.1</th><th>Passes &amp; looks unchanged</th><th>Median s/file</th></tr></thead>
+    <tbody>
+      <tr class="us"><td><b>Aspic 0.1.0</b></td><td class="n">284</td><td class="n">284 (100%)</td><td class="n">223 (78.5%)</td><td class="n">0.08</td></tr>
+      <tr><td>Ghostscript 10.07.1, policy 0 (its default)</td><td class="n">284</td><td class="n">117 (41.2%)</td><td class="n">83 (29.2%)</td><td class="n">0.18</td></tr>
+      <tr><td>Ghostscript 10.07.1, policy 1</td><td class="n">284</td><td class="n">254 (89.4%)</td><td class="n">137 (48.2%)</td><td class="n">0.19</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>With its default policy, Ghostscript met something PDF/A-2 doesn't allow in 165 of the 284 files (overprint mode 1 in 149 of them), printed <code>reverting to normal PDF output</code>, wrote an ordinary PDF and exited with code 0 every time. A script that trusts the exit code would have archived those files as PDF/A. Policy 1 drops the offending feature instead: overprint settings, annotations it can't make printable, image interpolation. That gets it to 89.4%, close to the full benchmark's 89.7%. Its 30 remaining failures are mostly layers (23 files), and Aspic passes all 30. Of the 74 files that already embedded every font, Aspic left all 74 passing and looking the same; Ghostscript managed 45 with policy 1. Every file's result is in <a href="https://github.com/Huckcity/aspic/blob/main/docs/results-govdocs001-rerun.csv">results-govdocs001-rerun.csv</a>, and <a href="https://github.com/Huckcity/aspic/blob/main/bench/ghostscript-zip001.sh">bench/ghostscript-zip001.sh</a> runs the whole thing.</p>
+
+  <h2>When Ghostscript is still the right tool</h2>
+  <div class="grid3">
+    <div class="card"><div class="tag">Input</div><h3>PostScript and EPS</h3><p>Aspic reads PDF only. If your archive starts as PostScript, Ghostscript has to be in the pipeline anyway.</p></div>
+    <div class="card"><div class="tag">Damaged files</div><h3>PDFs nothing else opens</h3><p>Ghostscript redraws every page, so it gets something out of files Aspic can't repair in place. On the pdf.js suite it converted 1,107 of 1,108; Aspic refused 9 (6 encrypted with no password given, 2 with no document catalog, 1 it doesn't recognise as a PDF). 53 files pass with Ghostscript and fail with Aspic, 35 of them on font rules.</p></div>
+    <div class="card"><div class="tag">Scans</div><h3>OCR</h3><p>Neither tool reads text from images. For scans, use OCRmyPDF, and if its PDF/A step is what fails, the <a href="/ocrmypdf-pdfa-plugin/">ocrmypdf-aspic plugin</a> swaps Ghostscript out of that one step.</p></div>
+  </div>
+
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Why does Ghostscript's PDF/A output fail veraPDF?</summary><p>Ghostscript makes a PDF/A by interpreting each page and writing a new file from what it drew, with its PDF/A mode switched on. veraPDF then finds what that mode didn't fix. On GovDocs1 the biggest classes were layer configurations with no name or an incomplete order (67 files), font problems such as text that draws <code>.notdef</code> or CIDSet streams that don't match the font (31), and outputs with no PDF/A identification at all (24).</p></details>
+    <details><summary>Does <code>-dPDFACompatibilityPolicy=1</code> make Ghostscript pass?</summary><p>It helps a lot, but not all the way. On GovDocs1 zip 001, Ghostscript 10.07.1 with its default policy 0 passed veraPDF on 117 of 284 files: in 165 it printed <code>reverting to normal PDF output</code>, wrote an ordinary PDF and still exited with code 0. With <code>-dPDFACompatibilityPolicy=1</code> it drops the offending feature instead (overprint settings, annotations, image interpolation) and 254 of 284 passed. The 30 still failing were mostly layer configurations (23 files). Aspic 0.1.0 passed all 284.</p></details>
+    <details><summary>Will Aspic change how my pages look?</summary><p>Not when the PDF already embeds its fonts: all 290 such GovDocs1 files rendered the same after conversion, and 74 of 74 in today's zip 001 rerun. When the original relies on fonts it never embedded, PDF/A still requires embedding, so Aspic embeds a local or bundled substitute with the widths the document asks for. <code>--report</code> names every substitution, and <code>--font-dir</code> lets you supply the real fonts.</p></details>
+    <details><summary>Can I keep OCRmyPDF and replace only the Ghostscript step?</summary><p>Yes. The <a href="/ocrmypdf-pdfa-plugin/">ocrmypdf-aspic plugin</a> (MIT) hands OCRmyPDF's PDF/A step to Aspic. On GovDocs1 zip 001, OCRmyPDF 17.14.2 with the plugin produced 284 of 284 files that pass veraPDF, against 201 as installed.</p></details>
+    <details><summary>What does Aspic cost?</summary><p>The CLI and Rust library are free under AGPL-3.0, and the browser converter is free for files up to 10 pages. Pro is £79 once for unlimited pages and folder batches in the browser and desktop app. The Commercial licence is £490 once for one closed-source product or hosted service, with no per-server fee.</p></details>
+  </div>
+
+  <p style="margin-top:30px"><a class="btn amber" href="/" style="text-decoration:none;display:inline-block">Test your PDF free in the browser</a> <a class="btn ghost" href="/pdf-to-pdfa-cli-rust-linux/" style="text-decoration:none;display:inline-block;margin-left:10px">Get the CLI</a> <a class="btn ghost" href="/#pricing" style="text-decoration:none;display:inline-block;margin-left:10px">Pro £79 · Commercial £490</a></p>
 </main>
 <footer>
   <span>Aspic · made by ALGD LTD, NI744090</span>

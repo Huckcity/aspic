@@ -14,6 +14,8 @@ export default {
     const origin = url.origin;
     if (path === '/pricing') return Response.redirect(`${origin}/#pricing`, 301);
     if (path === '/docs') return Response.redirect(`${origin}/#cli`, 301);
+    // the CLI's --help names this URL
+    if (path === '/commercial') return Response.redirect(`${origin}/#pricing`, 301);
     if (path === '/buy/pro' || path === '/buy/commercial') {
       const links = JSON.parse(env.PAYMENT_LINK_URLS || '{}');
       const to = links[path.slice(5)];

@@ -174,3 +174,11 @@ footer a { color: var(--ink-3); }
   table.proof th, table.proof td { padding: 10px 12px; font-size: 14px; }
 }
 .split > *, .hero > * { min-width: 0; }
+/* evidence pages: specimen labels in a grid, one failure class per label */
+.specimens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
+.specimens .specimen .name { word-break: normal; }
+.prose .specimen .name { padding-right: 120px; }
+.specimen code, .faq code, table.proof code, .prose p code, .anchor-bar code { font: 0.88em var(--mono); background: var(--paper-2); padding: 1px 5px; border-radius: 4px; }
+@media (max-width: 760px) { .specimens { grid-template-columns: 1fr; } }
+
+table.proof td:first-child code { white-space: nowrap; }

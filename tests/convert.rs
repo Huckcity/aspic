@@ -267,3 +267,20 @@ fn output_object_is_null_free_and_reloads() {
     assert!(doc.objects.values().all(|o| !matches!(o, Object::Null)));
     assert!(!doc.repaired, "Aspic's own output parses without repair");
 }
+
+#[test]
+fn convert_error_is_a_std_error() {
+    // `?` into Box<dyn Error> needs ConvertError: std::error::Error (#5).
+    fn run(input: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let (pdf, _) = aspic::convert(input, &Options::default())?;
+        Ok(pdf)
+    }
+    let err = run(b"plain text, not a PDF").unwrap_err();
+    assert_eq!(err.to_string(), "not a PDF file");
+    let inner = err.source().expect("the load error is the source");
+    assert_eq!(inner.to_string(), "not a PDF file");
+    let typed = err
+        .downcast_ref::<aspic::ConvertError>()
+        .expect("downcasts to ConvertError");
+    assert!(matches!(typed, aspic::ConvertError::Load(_)));
+}

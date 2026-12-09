@@ -5,6 +5,11 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+// musl's allocator takes a global lock, so with it folder mode got slower with more jobs (#4).
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const HELP: &str = "aspic - convert PDF files to PDF/A (veraPDF-validated archival PDF)
 
 USAGE:

@@ -1,6 +1,6 @@
 [package]
 name = "aspic"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Convert any PDF to valid PDF/A-1b, 2b, 2u or 3b, judged by veraPDF"
 license = "AGPL-3.0-only"
@@ -34,6 +34,12 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 debug = 1
+
+# The static musl CLI uses mimalloc: musl's own allocator serialises threads, which made
+# folder mode ~10x slower than glibc and stopped -j from scaling (#4). Library users and
+# every other target keep the system allocator.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"

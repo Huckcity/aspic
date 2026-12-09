@@ -21,6 +21,41 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
         if: matrix.os == 'ubuntu-latest'
       - run: cargo test --release
+  musl:
+    # The Linux release binaries are static musl builds with mimalloc as the allocator (#4).
+    # Build both on every PR, so a release tag never finds a broken musl build.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: build (x86_64, musl-tools)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          cargo build --release --bin aspic --target ${{ matrix.target }}
+      - name: build (aarch64, cross)
+        if: matrix.target == 'aarch64-unknown-linux-musl'
+        run: |
+          cargo install cross --locked
+          cross build --release --bin aspic --target ${{ matrix.target }}
+      - name: static binary converts a folder in parallel
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          bin=target/${{ matrix.target }}/release/aspic
+          file "$bin" | tee /dev/stderr | grep -q 'static'
+          mkdir -p /tmp/in
+          for i in 1 2 3 4 5 6 7 8; do cp web/samples/sample-invoice.pdf /tmp/in/s$i.pdf; done
+          "$bin" convert /tmp/in -o /tmp/out -q -j 4
+          test "$(ls /tmp/out | wc -l)" = 8
   wasm:
     runs-on: ubuntu-latest
     steps:

@@ -44,6 +44,8 @@ impl std::fmt::Display for LoadError {
     }
 }
 
+impl std::error::Error for LoadError {}
+
 struct Loader<'a> {
     data: &'a [u8],
     base: usize,

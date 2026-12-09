@@ -28,7 +28,7 @@ pub mod wasm;
 pub mod writer;
 pub mod xmp;
 
-pub use convert::{Options, Report, convert};
+pub use convert::{ConvertError, Options, Report, convert};
 pub use document::Document;
 pub use object::{Dict, Object, Stream};
 

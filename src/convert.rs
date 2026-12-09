@@ -99,6 +99,14 @@ impl std::fmt::Display for ConvertError {
     }
 }
 
+impl std::error::Error for ConvertError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ConvertError::Load(e) => Some(e),
+        }
+    }
+}
+
 /// Colour model of the output intent.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum OutSpace {

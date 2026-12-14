@@ -37,14 +37,14 @@
 
   <h2>Install</h2>
 <pre class="cli"><span class="c"># Linux x86-64: one statically linked file, no dependencies</span>
-curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.0/aspic-linux-x86_64
-curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.0/SHA256SUMS
+curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.1/aspic-linux-x86_64
+curl -LO https://github.com/Huckcity/aspic/releases/download/v0.1.1/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 install -m 755 aspic-linux-x86_64 ~/.local/bin/aspic
 
 <span class="c"># or build it with Cargo</span>
 cargo install aspic</pre>
-  <p>The <a href="https://github.com/Huckcity/aspic/releases/tag/v0.1.0">v0.1.0 release</a> also has builds for Linux ARM64, macOS (Apple silicon and Intel) and Windows. Because the Linux build is static, the same file runs on any distribution, and on its own in a <code>FROM scratch</code> container image.</p>
+  <p>The <a href="https://github.com/Huckcity/aspic/releases/tag/v0.1.1">v0.1.1 release</a> also has builds for Linux ARM64, macOS (Apple silicon and Intel) and Windows. Because the Linux build is static, the same file runs on any distribution, and on its own in a <code>FROM scratch</code> container image.</p>
 
   <h2>Convert one file, a list or a folder</h2>
 <pre class="cli"><span class="c"># one file to PDF/A-2b (the default)</span>
@@ -76,7 +76,7 @@ aspic convert locked.pdf --password "$PDF_PASSWORD" --font-dir /srv/fonts -o arc
   </div>
 
   <h2>Exit codes and reports for pipelines</h2>
-  <p><code>aspic convert</code> exits <strong>0</strong> when every file converted, <strong>1</strong> when any file failed, and <strong>2</strong> on a usage error. A bad file doesn't stop the batch. This is the released 0.1.0 binary on a folder with one file that isn't a PDF:</p>
+  <p><code>aspic convert</code> exits <strong>0</strong> when every file converted, <strong>1</strong> when any file failed, and <strong>2</strong> on a usage error. A bad file doesn't stop the batch. This is the released 0.1.1 binary on a folder with one file that isn't a PDF:</p>
 <pre class="cli">$ aspic convert in -o out --level u
 error: in/broken.pdf: not a PDF file
 [2/3] in/second.pdf (1 missing fonts substituted)
@@ -113,13 +113,14 @@ podman run --rm -v "$PWD/archive:/data:Z" docker.io/verapdf/cli:v1.28.1 -f 2b --
   </table>
   </div>
   <p>Median time per file was 0.07 s on GovDocs1, running one file per process. On 8 December 2026 the released binary converted the 284 PDFs of GovDocs1 zip 001 with one <code>aspic convert</code> folder command, and all 284 passed PDF/A-2b. Ghostscript 10.07.1 with its default policy passed 117 of the same files. The <a href="/vs-ghostscript-pdfa/">Ghostscript comparison</a> breaks the failures down rule by rule and gives the commands to rerun it.</p>
+  <p>Folder mode converts files in parallel, one per CPU unless you set <code>-j</code>. On 14 December 2026 the released 0.1.1 Linux binary converted the same 284 files in <strong>2.0 s with <code>-j 16</code></strong> and 11.6 s with <code>-j 1</code>, on a 16-thread Ryzen 7 5800X (median of two interleaved rounds, wall clock). All 284 outputs passed PDF/A-2b. Version 0.1.0 took 20 s at any job count, because the static Linux build used musl's memory allocator, which serialises threads; 0.1.1 links mimalloc instead. To time it on your own files, <a href="https://github.com/Huckcity/aspic/blob/main/bench/folder-timing.sh"><code>bench/folder-timing.sh</code></a> runs two binaries interleaved under the same load.</p>
 
   <h2>As a Rust library</h2>
 <pre class="cli"><span class="c">// cargo add aspic</span>
 fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
     let input = std::fs::read("in.pdf")?;
     let opts = aspic::Options { part: 2, conformance: 'U', ..Default::default() };
-    let (pdf, report) = aspic::convert(&amp;input, &amp;opts).map_err(|e| e.to_string())?;
+    let (pdf, report) = aspic::convert(&amp;input, &amp;opts)?;
     std::fs::write("out.pdf", pdf)?;
     for (fix, count) in &amp;report.fixes { println!("{count} × {fix}"); }
     Ok(())
@@ -138,7 +139,7 @@ fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
     <details><summary>Is the CLI free for commercial use?</summary><p>The AGPL-3.0 doesn't forbid commercial use. Its condition is about source code: if you ship Aspic inside a program or run it as part of a service, that program's source has to be offered under the AGPL too. The Commercial licence, £490 once for one product, removes that condition.</p></details>
   </div>
 
-  <p style="margin-top:30px"><a class="btn" href="https://github.com/Huckcity/aspic/releases/tag/v0.1.0" style="text-decoration:none;display:inline-block">Download v0.1.0</a> <a class="btn amber" href="/buy/commercial" style="text-decoration:none;display:inline-block;margin-left:10px">Buy Commercial Licence: £490</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Test in browser free</a></p>
+  <p style="margin-top:30px"><a class="btn" href="https://github.com/Huckcity/aspic/releases/tag/v0.1.1" style="text-decoration:none;display:inline-block">Download v0.1.1</a> <a class="btn amber" href="/buy/commercial" style="text-decoration:none;display:inline-block;margin-left:10px">Buy Commercial Licence: £490</a> <a class="btn ghost" href="/" style="text-decoration:none;display:inline-block;margin-left:10px">Test in browser free</a></p>
 </main>
 <footer>
   <span>Aspic · made by ALGD LTD, NI744090</span>

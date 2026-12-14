@@ -62,7 +62,7 @@ Fonts that were never embedded are looked up on the machine first (`--font-dir` 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let input = std::fs::read("in.pdf")?;
     let opts = aspic::Options { part: 2, conformance: 'U', ..Default::default() };
-    let (pdf, report) = aspic::convert(&input, &opts).map_err(|e| e.to_string())?;
+    let (pdf, report) = aspic::convert(&input, &opts)?;
     std::fs::write("out.pdf", pdf)?;
     for (fix, count) in &report.fixes { println!("{count} × {fix}"); }
     Ok(())
